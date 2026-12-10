@@ -5,14 +5,17 @@
   "compatibility_date": "2026-09-12",
   "workers_dev": true,
   "main": "./worker/index.js",
-  // Assets are served directly for every path but /e and the hero videos, so the
-  // pages keep their static-asset path and the Worker only runs for the event
-  // endpoint and for the byte ranges Safari needs to play video.
+  // Assets are served directly for every path but /e, the invitation endpoints and
+  // pages, and the hero videos, so the pages keep their static-asset path and the
+  // Worker only runs for those and for the byte ranges Safari needs to play video.
+  // The invitation endpoints need the REFERRAL_SECRET secret; without it they answer
+  // 503 and the app keeps its invitation screens hidden. FRIEND_PRICES (a variable,
+  // such as {"JPN":"¥1,200"}) is the friend price shown per App Store storefront.
   "assets": {
     "directory": "./dist",
     "not_found_handling": "404-page",
     "binding": "ASSETS",
-    "run_worker_first": ["/e", "/assets/*.mp4"]
+    "run_worker_first": ["/e", "/r/*", "/i/*", "/assets/*.mp4"]
   },
   "d1_databases": [
     {

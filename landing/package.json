@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "dev": "npm run build && wrangler dev --port 4321",
-    "check": "npm run build && node scripts/check.mjs && wrangler deploy --dry-run",
+    "test": "node --test worker/",
+    "check": "npm run build && node scripts/check.mjs && npm test && wrangler deploy --dry-run",
     "deploy": "npm run build && wrangler deploy"
   },
   "devDependencies": {

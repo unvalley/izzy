@@ -1,5 +1,9 @@
-// Izzy's own event endpoint. Everything else on this Worker is the static landing
-// page, which `env.ASSETS` serves untouched apart from byte ranges for the hero videos.
+// Izzy's own event endpoint, the invitation endpoints (`referral.js`) and the invitation page
+// (`invite.js`). Everything else on this Worker is the static landing page, which `env.ASSETS`
+// serves untouched apart from byte ranges for the hero videos.
+
+import { referral } from './referral.js';
+import { invitePage } from './invite.js';
 //
 // The app posts small batches to POST /e. This handler is deliberately strict: it
 // accepts a closed list of event names and a closed shape for their properties, and
@@ -30,6 +34,10 @@ const EVENT_NAMES = new Set([
   'pro_purchased',
   'pro_purchase_failed',
   'pro_restored',
+  // Whether invitations spread.
+  'invite_opened',
+  'invite_shared',
+  'invite_redeemed',
 ]);
 
 const MAX_BODY = 64 * 1024;
@@ -148,6 +156,8 @@ export default {
       if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
       return collect(request, env);
     }
+    if (pathname.startsWith('/r/')) return referral(request, env, pathname);
+    if (pathname.startsWith('/i/')) return invitePage(request, env);
     if (pathname.endsWith('.mp4')) return video(request, env);
     return env.ASSETS.fetch(request);
   },
