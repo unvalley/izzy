@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct IzzyApp: App {
     @State private var purchases = PurchaseStore()
+    @State private var referrals = ReferralCenter()
     @State private var listening = ListeningPlayer()
     @State private var reminders: ReviewReminderCenter
     @State private var store: LearningStore
@@ -91,8 +92,9 @@ struct IzzyApp: App {
     }
     var body: some SwiftUI.Scene {
         WindowGroup {
-            RootView().environment(listening).environment(store).environment(purchases).environment(reminders)
+            RootView().environment(listening).environment(store).environment(purchases).environment(reminders).environment(referrals)
                 .task { await purchases.start() }
+                .task { await referrals.loadProgram() }
                 .preferredColorScheme(preferredColorScheme)
         }
     }
@@ -110,7 +112,9 @@ struct RootView: View {
     @Environment(LearningStore.self) private var store
     @Environment(ReviewReminderCenter.self) private var reminders
     @Environment(ListeningPlayer.self) private var listening
+    @Environment(ReferralCenter.self) private var referrals
     @State private var listeningDetails = false
+    @State private var inviteFromLink = false
     @State private var proFromNotice = false
     @State private var tab = 0
     private var reminderInput: ReviewReminderInput {
@@ -129,9 +133,25 @@ struct RootView: View {
         }
         .environment(\.appAccent, store.data.accentColor)
             .environment(\.phraseTypeface, store.data.typeface(fullAccess: purchases.hasFullAccess))
-            .onOpenURL { if $0 == WidgetSharing.todayURL { tab = 0 } }
+            .onOpenURL { url in
+                if url == WidgetSharing.todayURL { tab = 0 }
+                if let code = ReferralCode.code(in: url) { openInvitation(code) }
+            }
+            .sheet(isPresented: $inviteFromLink) { NavigationStack { InviteView(from: "link", showsDone: true) } }
+            // A purchase by someone who entered a code counts for the friend who sent it, once.
+            .onChange(of: purchases.isPurchased, initial: true) { _, purchased in
+                if purchased { Task { await referrals.reportPurchase() } }
+            }
             // A cold launch never crosses into .active, so the first open is recorded here.
             .task { openedApp() }
+    }
+    /// An invitation link opens Invite friends with its code ready to use, once the program is known to be on.
+    private func openInvitation(_ code: String) {
+        referrals.pendingCode = code
+        Task {
+            if !referrals.isEnabled { await referrals.loadProgram() }
+            if referrals.isEnabled { inviteFromLink = true }
+        }
     }
     /// One open per foreground, with the configuration it ran under recorded once a day
     /// so retention can be read against the settings someone actually chose.

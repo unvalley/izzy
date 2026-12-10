@@ -44,8 +44,17 @@ struct PurchaseView: View {
     @Environment(\.appAccent) private var accent
     @Environment(PurchaseStore.self) private var purchases
     @Environment(LearningStore.self) private var store
+    @Environment(ReferralCenter.self) private var referrals
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var redeemSheet = false
     private var japanese: Bool { store.data.meaningLanguage == .japanese }
+    /// The friend price is open to this learner: an invitation code, or friends who bought Pro.
+    private var friendPriceOpen: Bool { referrals.isEnabled && referrals.status?.canBuyAtFriendPrice == true }
+    private var friendPriceTitle: String {
+        let price = referrals.friendPriceText
+        return japanese ? "友達価格\(price.map { "（\($0)）" } ?? "")で購入" : "Buy at the friend price\(price.map { " (\($0))" } ?? "")"
+    }
     private var facts: CatalogFacts { CatalogFacts(phrases: store.phrases) }
     /// The learner's own free-plan progress and the Pro expressions Home would bring them next.
     private var offer: ProOffer {
@@ -101,9 +110,12 @@ struct PurchaseView: View {
                     if !purchases.isPurchased { actions(facts) }
                 }
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button(japanese ? "閉じる" : "Done") { dismiss() } } }
-        }.modifier(PageSizedSheet()).task {
+        }.modifier(PageSizedSheet()).modifier(OfferCodeSheet(isPresented: $redeemSheet)).task {
             Analytics.shared.record(.proScreenOpened, purchases.canStartTrial ? ["from": from, "offer": "trial"] : ["from": from])
             if purchases.product == nil { await purchases.loadProduct() }
+        }.task {
+            // Someone already in the program sees where they stand now; no one else is asked anything.
+            if referrals.isEnabled, referrals.status != nil, !purchases.isPurchased { await referrals.refresh() }
         }
     }
 
@@ -185,7 +197,19 @@ struct PurchaseView: View {
                      : "Every expression, background and font for \(AccessPolicy.trialDays) days. When it ends you're back on the free plan (\(facts.freeExpressions) expressions) and nothing is charged; keeping Pro is a one-time \(product.displayPrice).")
                     .font(.caption).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if friendPriceOpen {
+                    Button(friendPriceTitle) { Task { await buyAtFriendPrice() } }
+                        .font(Typography.control).frame(minHeight: 44).buttonStyle(PressStyle())
+                        .disabled(referrals.isWorking || purchases.isChecking).accessibilityIdentifier("buyFriendPrice")
+                }
                 Button(japanese ? "\(product.displayPrice)で購入する" : "Buy now for \(product.displayPrice)") { Task { await purchases.purchase() } }
+                    .font(Typography.control).frame(minHeight: 44).buttonStyle(PressStyle())
+                    .disabled(purchases.isBusy || purchases.isChecking).accessibilityIdentifier("buyComplete")
+            } else if friendPriceOpen, let product = purchases.product {
+                // The friend price leads; the regular price stays one tap away.
+                PrimaryButton(title: friendPriceTitle, symbol: "arrow.up.right") { Task { await buyAtFriendPrice() } }
+                    .disabled(referrals.isWorking || purchases.isChecking).accessibilityIdentifier("buyFriendPrice")
+                Button(japanese ? "通常価格\(product.displayPrice)で購入" : "Buy at the regular \(product.displayPrice)") { Task { await purchases.purchase() } }
                     .font(Typography.control).frame(minHeight: 44).buttonStyle(PressStyle())
                     .disabled(purchases.isBusy || purchases.isChecking).accessibilityIdentifier("buyComplete")
             } else if let product = purchases.product {
@@ -196,11 +220,31 @@ struct PurchaseView: View {
             } else if !purchases.isLoading {
                 Button(japanese ? "価格を再読み込み" : "Reload price") { Task { await purchases.loadProduct() } }.frame(minHeight: 44).buttonStyle(PressStyle()).accessibilityIdentifier("reloadPrice")
             }
+            if friendPriceOpen, referrals.problem == .noCodes {
+                Text(japanese ? "友達価格のコードを準備しています。少し時間をおいて、もう一度お試しください。" : "Friend-price codes are being prepared. Please try again a little later.")
+                    .font(.caption).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if referrals.isEnabled, !friendPriceOpen, purchases.product != nil {
+                NavigationLink { InviteView(from: "purchase") } label: {
+                    Text(japanese ? "友達を招待すると、友達価格に" : "Invite friends for the friend price")
+                }.font(.caption).frame(minHeight: 44).accessibilityIdentifier("purchaseInvite")
+            }
             if purchases.isBusy { SwiftUI.ProgressView().accessibilityLabel(japanese ? "処理中" : "Processing") }
         }.padding(.horizontal, Spacing.lg).padding(.top, Spacing.md).padding(.bottom, Spacing.sm)
             .frame(maxWidth: 680).frame(maxWidth: .infinity)
             .background(Palette.paper)
             .overlay(alignment: .top) { Divider() }
+    }
+
+    /// The friend price is an App Store offer code on Izzy Pro: the App Store opens with it filled in, shows the
+    /// price and sells Pro, and the purchase arrives through `Transaction.updates` like any other.
+    private func buyAtFriendPrice() async {
+        Analytics.shared.record(.proPurchaseStarted, ["offer": "friend"])
+        switch await referrals.route(.friend) {
+        case .appStore(let url): openURL(url)
+        case .redeemSheet: redeemSheet = true
+        case nil: break
+        }
     }
 
     /// Free beside Pro, in the learner's own numbers: the difference is the collection, not the features.
@@ -268,12 +312,13 @@ struct PrivacyView: View {
                 Text("Progress, saved phrases, and personal notes are stored in the app's local storage. Your device backup settings may include this data. Deleting the app removes its local data; restoring a device backup may restore it.")
                 Text("Apple processes purchases. Izzy checks Apple-verified purchase records on your device to unlock access. Restoring a purchase does not restore learning history from another device.")
                 Text("Review reminders are scheduled on this device from your review dates and the time you choose. Turning them off in Settings cancels any scheduled reminders.")
+                Text("Invitations: only when you open Invite friends, enter an invitation code, receive an offer code, open Izzy Pro while taking part, or buy Izzy Pro after entering a code, Izzy sends izzy.unvalley.me the record Apple signs for your copy of Izzy, which includes a number Apple issues for each Apple Account, and in the last case your Izzy Pro purchase record. When an Izzy Pro purchase is refunded, Apple notifies the same server. The server keeps these only as keyed hashes, and uses them only to keep track of codes and of friends who bought Izzy Pro.")
                 Text("Example speech uses installed system voices. Your voice choice is saved on this device. Japanese meanings for every example are bundled in the app; no text is sent for translation.")
                 Text("External reference links open their respective websites and follow those sites' privacy policies.")
                 Link("Read privacy policy online", destination: AppSupport.privacyURL)
                     .frame(minHeight: 44).accessibilityIdentifier("onlinePrivacyPolicy")
                 Link(AppSupport.email, destination: AppSupport.emailURL).frame(minHeight: 44)
-                Text("Updated 23 September 2026").font(.caption).foregroundStyle(Palette.secondary)
+                Text("Updated 11 December 2026").font(.caption).foregroundStyle(Palette.secondary)
             }
         }.navigationBarTitleDisplayMode(.inline)
     }

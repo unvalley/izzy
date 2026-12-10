@@ -55,6 +55,14 @@ is shown on Home's completion rather than as an interruption.
 - Keeps the free/Pro comparison, the one-purchase promises and the free-plan footnote.
 - The trial or price button is pinned to the bottom, so it never scrolls out of reach.
 
+## Invitations and the friend price
+
+While the invitation program is on (`docs/referrals.md`), the purchase screen offers the friend price
+to a learner who entered an invitation code or whose friends bought Pro: first when there is no trial
+to offer, and below the trial otherwise. The regular price is always beside it. For everyone else the
+screen links to Invite friends. The friend price is an App Store
+offer code on the same Izzy Pro product, so access, restoring and the trial work as they do here.
+
 ## The 7-day trial
 
 App Review Guideline 3.1.1 lets an app without subscriptions offer a time-based trial as a ¥0

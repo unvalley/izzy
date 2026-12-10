@@ -188,6 +188,10 @@ import StoreKit
     private func valid(_ transaction: Transaction) -> Bool {
         transaction.productID == AccessPolicy.productID && transaction.productType == .nonConsumable && transaction.revocationDate == nil && !transaction.isUpgraded
     }
+    private static func redeemedWithOfferCode(_ transaction: Transaction) -> Bool {
+        if #available(iOS 17.2, *) { return transaction.offer?.type == .code }
+        return transaction.offerType == .code
+    }
     private func scheduleTrialExpiry(now: Date) {
         trialExpiry?.cancel()
         guard isTrialing, let trialEnds else { return }
@@ -203,6 +207,10 @@ import StoreKit
         guard transaction.productID == AccessPolicy.productID || transaction.productID == AccessPolicy.trialProductID else { return }
         await refresh()
         if hasFullAccess { notice = nil }
+        // An offer code redeemed in the App Store (the friend price, an invitation reward) arrives here, never through `purchase()`.
+        if transaction.productID == AccessPolicy.productID, Self.redeemedWithOfferCode(transaction), isPurchased {
+            Analytics.shared.record(.proPurchased, ["offer": "code"])
+        }
         // Entitlement is delivered (or revoked) before acknowledging the transaction.
         await transaction.finish()
     }

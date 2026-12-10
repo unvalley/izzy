@@ -22,12 +22,12 @@
         }
       }
     },
-    "Updated 23 September 2026": {
+    "Updated 11 December 2026": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "更新日：2026年9月23日"
+            "value": "更新日：2026年12月11日"
           }
         }
       }
@@ -3537,6 +3537,17 @@
         }
       }
     },
+    "Invitations: only when you open Invite friends, enter an invitation code, receive an offer code, open Izzy Pro while taking part, or buy Izzy Pro after entering a code, Izzy sends izzy.unvalley.me the record Apple signs for your copy of Izzy, which includes a number Apple issues for each Apple Account, and in the last case your Izzy Pro purchase record. When an Izzy Pro purchase is refunded, Apple notifies the same server. The server keeps these only as keyed hashes, and uses them only to keep track of codes and of friends who bought Izzy Pro.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "友達招待：「友達を招待」を開いたとき、招待コードを入力したとき、オファーコードを受け取るとき、招待を利用中にIzzy Proの画面を開いたとき、招待コードを入力した後にIzzy Proを購入したときに限り、Appleが署名したIzzyの入手記録（Apple Accountごとに発行される番号を含みます）と、最後の場合はIzzy Proの購入記録をizzy.unvalley.meに送信します。Izzy Proが返金されたときは、Appleが同じサーバーに通知します。サーバーはこれらを鍵付きハッシュの形でのみ保存し、コードとIzzy Proを購入した友達の管理だけに使います。"
+          }
+        }
+      }
+    },
     "Review the meaning": {
       "extractionState": "manual",
       "localizations": {
@@ -3901,6 +3912,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "今日の学習をシェア"
+          }
+        }
+      }
+    },
+    "Invite friends": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "友達を招待"
           }
         }
       }

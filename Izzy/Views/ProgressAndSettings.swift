@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.appAccent) private var accent
     @Environment(\.colorScheme) private var scheme
     @Environment(PurchaseStore.self) private var purchases
+    @Environment(ReferralCenter.self) private var referrals
     @State private var purchase = false
     @Environment(LearningStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -104,9 +105,15 @@ struct SettingsView: View {
                     Text("Which screens and settings get used, so Izzy can be improved. Sent without an account and with nothing you have written — no phrases, notes or searches.")
                 }
                 Section {
-                    // No preview of our own: the share sheet shows the landing page's social card.
-                    ShareLink(item: AppSupport.shareURL) { Text("Share Izzy") }
-                        .accessibilityIdentifier("shareIzzy")
+                    // An invitation is the way to share Izzy once the program is on: it carries the friend price.
+                    if referrals.isEnabled {
+                        NavigationLink { InviteView(from: "settings") } label: { Text("Invite friends") }
+                            .accessibilityIdentifier("inviteFriends")
+                    } else {
+                        // No preview of our own: the share sheet shows the landing page's social card.
+                        ShareLink(item: AppSupport.shareURL) { Text("Share Izzy") }
+                            .accessibilityIdentifier("shareIzzy")
+                    }
                     NavigationLink("Privacy policy") { PrivacyView() }
                     Link("Terms of use", destination: AppSupport.termsURL)
                         .accessibilityIdentifier("settingsTerms")

@@ -36,6 +36,9 @@ import UIKit
         case proPurchased = "pro_purchased"
         case proPurchaseFailed = "pro_purchase_failed"
         case proRestored = "pro_restored"
+        case inviteOpened = "invite_opened"
+        case inviteShared = "invite_shared"
+        case inviteRedeemed = "invite_redeemed"
     }
 
     private struct Queued: Codable {
