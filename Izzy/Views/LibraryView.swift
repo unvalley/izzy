@@ -31,7 +31,7 @@ private struct PhraseSortMenu: View {
             // Plain buttons rather than a Picker: a Picker in this menu made the Phrases list open part-way down.
             ForEach(PhraseSort.allCases, id: \.self) { sort in
                 Button { store.configure(sort: sort) } label: {
-                    if store.data.sortOrder == sort { Label(sort.title, systemImage: "checkmark") } else { Text(sort.title) }
+                    if store.data.sortOrder == sort { Label(LocalizedStringKey(sort.title), systemImage: "checkmark") } else { Text(LocalizedStringKey(sort.title)) }
                 }
             }
         } label: {
@@ -40,7 +40,31 @@ private struct PhraseSortMenu: View {
             } else {
                 Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44)
             }
-        }.accessibilityLabel("Sort phrases").accessibilityValue(store.data.sortOrder.title)
+        }.accessibilityLabel("Sort phrases").accessibilityValue(LocalizedStringKey(store.data.sortOrder.title))
+    }
+}
+
+/// Segments side by side, each as wide as its words plus an equal share of the room left over, so one label
+/// never shrinks while its neighbours have space. When the words do not all fit, every segment gives way alike.
+private struct SegmentRow: Layout {
+    private func widths(_ subviews: Subviews, in width: CGFloat) -> [CGFloat] {
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let total = ideal.reduce(0, +)
+        guard total > 0 else { return ideal }
+        let spare = (width - total) / CGFloat(ideal.count)
+        return spare >= 0 ? ideal.map { $0 + spare } : ideal.map { $0 * width / total }
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? subviews.reduce(0) { $0 + $1.sizeThatFits(.unspecified).width }
+        let height = zip(subviews, widths(subviews, in: width)).map { $0.sizeThatFits(.init(width: $1, height: proposal.height)).height }.max()
+        return CGSize(width: width, height: height ?? 0)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (segment, width) in zip(subviews, widths(subviews, in: bounds.width)) {
+            segment.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: .init(width: width, height: bounds.height))
+            x += width
+        }
     }
 }
 
@@ -58,22 +82,27 @@ struct LibraryView: View {
     @State private var collection = LibraryCollection.all
     @State private var difficulty: PhraseDifficulty?
     @State private var groupByVerb = false
-    /// A Pro expression tapped in the search results; the purchase screen leads with it.
+    /// A Pro expression tapped in the search results; the purchase screen leads with it, and its page opens after.
     @State private var lockedPhrase: Phrase?
+    @State private var openedPhrase: Phrase?
     var body: some View {
         let grouped = groupByVerb && collection != .idioms
+        let reviews = store.data.listReviews
         let results = LibraryResults(phrases: store.phrases.filter { purchases.allows($0) }, collection: collection, query: query,
-                                     sort: store.data.sortOrder, reviews: store.data.reviews, saved: store.data.saved,
+                                     sort: store.data.sortOrder, reviews: reviews, saved: store.data.saved,
                                      difficulty: difficulty, groupByVerb: grouped)
         // The count describes the whole collection, Pro phrases included; the rows show what the plan opens.
         let collectionResults = purchases.hasFullAccess ? results
             : LibraryResults(phrases: store.phrases, collection: collection, query: query, sort: store.data.sortOrder,
-                             reviews: store.data.reviews, saved: store.data.saved, difficulty: difficulty, groupByVerb: grouped)
+                             reviews: reviews, saved: store.data.saved, difficulty: difficulty, groupByVerb: grouped)
         let shownCount = grouped ? collectionResults.groups.count : collectionResults.phrases.count
         // A search for a Pro expression finds it rather than reporting nothing: searching is the strongest
-        // sign of wanting a particular phrase. Browsing without a query keeps the single Pro card instead.
-        let locked = purchases.hasFullAccess || grouped || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? [] : collectionResults.phrases.filter { !purchases.allows($0) }
+        // sign of wanting a particular phrase. A level the free plan holds nothing at (A1) names its expressions
+        // too, so the list agrees with the count. Browsing with free rows to show keeps the single Pro card instead.
+        let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let locked = purchases.hasFullAccess || !results.isEmpty && (grouped || !searching)
+            ? [] : (grouped ? collectionResults.groups.flatMap(\.phrases) : collectionResults.phrases).filter { !purchases.allows($0) }
+        let siblings = PhraseSiblings(results.phrases)
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 header
@@ -87,10 +116,10 @@ struct LibraryView: View {
                         Label(LocalizedStringKey(collection.rawValue), systemImage: "chevron.down")
                             .font(Typography.control).frame(minHeight: 44)
                     }.accessibilityIdentifier("libraryCollection")
-                        .accessibilityLabel("Collection").accessibilityValue(collection.rawValue)
+                        .accessibilityLabel("Collection").accessibilityValue(LocalizedStringKey(collection.rawValue))
                 } else {
-                    // Same switch as the Home modes: four equal segments that scale their text instead of truncating.
-                    HStack(spacing: 0) {
+                    // Same switch as the Home modes, with room given to each segment by its words.
+                    SegmentRow {
                         ForEach(LibraryCollection.allCases, id: \.self) { item in
                             Button { collection = item } label: {
                                 // Same as Home's mode switch: one weight, one sliding pill, 44 pt to touch.
@@ -127,7 +156,8 @@ struct LibraryView: View {
                 }
                 if results.isEmpty && locked.isEmpty {
                     emptyState
-                    if !purchases.hasFullAccess { libraryProPrompt }
+                } else if results.isEmpty {
+                    lockedMatches(locked, place: searching ? "search" : "libraryLevel")
                 } else if grouped {
                     LazyVStack(spacing: Spacing.sm) {
                         ForEach(Array(results.groups.enumerated()), id: \.element.id) { index, group in
@@ -148,12 +178,12 @@ struct LibraryView: View {
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(results.phrases.enumerated()), id: \.element.id) { index, phrase in
-                            NavigationLink { PhraseDetailView(phrase: phrase, siblings: results.phrases).zoomDestination(id: phrase.id, in: phraseZoom) } label: {
+                            NavigationLink { PhraseDetailView(phrase: phrase, siblings: siblings).zoomDestination(id: phrase.id, in: phraseZoom) } label: {
                                 PhraseRow(phrase: phrase).zoomSource(id: phrase.id, in: phraseZoom)
                             }.buttonStyle(RowPressStyle()).accessibilityIdentifier("phraseRow-\(phrase.id)")
                             Divider()
                         }
-                        if !locked.isEmpty { lockedMatches(locked) }
+                        if !locked.isEmpty { lockedMatches(locked, place: "search") }
                         else if !purchases.hasFullAccess { libraryProPrompt }
                     }
                 }
@@ -164,11 +194,13 @@ struct LibraryView: View {
                 ListeningView(initialCollection: collection == .idioms ? .idioms : collection == .saved ? .saved : collection == .phrasalVerbs ? .phrasalVerbs : .all)
             }
             .closesForReviewRequest($listening)
-            .sheet(item: $lockedPhrase) { PurchaseView(from: "search", phrase: $0) }
+            .sheet(item: $lockedPhrase) { PurchaseView(from: searching ? "search" : "libraryLevel", phrase: $0) { openedPhrase = $0 } }
+            .closesForReviewRequest($lockedPhrase)
+            .navigationDestination(item: $openedPhrase) { PhraseDetailView(phrase: $0, siblings: siblings) }
     }
 
-    /// The Pro expressions a search found, by name and level only: the meaning is what Pro opens.
-    private func lockedMatches(_ phrases: [Phrase]) -> some View {
+    /// The Pro expressions a search or a level found, by name and level only: the meaning is what Pro opens.
+    private func lockedMatches(_ phrases: [Phrase], place: String) -> some View {
         let shown = phrases.prefix(20)
         return VStack(alignment: .leading, spacing: 0) {
             Label("In Izzy Pro", systemImage: "lock")
@@ -194,7 +226,7 @@ struct LibraryView: View {
                 Text("\(phrases.count - shown.count) more in Izzy Pro")
                     .font(.caption.monospacedDigit()).foregroundStyle(Palette.secondary).padding(.top, Spacing.sm)
             }
-        }.onAppear { Analytics.shared.record(.proLockShown, ["place": "search"]) }
+        }.onAppear { Analytics.shared.record(.proLockShown, ["place": place]) }
     }
 
     /// One menu narrows the list: by level, and by verb family. Idioms have no verb, so that
@@ -205,7 +237,8 @@ struct LibraryView: View {
         return Menu {
             Picker("Level", selection: $difficulty) {
                 Text("All levels").tag(Optional<PhraseDifficulty>.none)
-                ForEach(PhraseDifficulty.allCases, id: \.self) { level in
+                // The levels the collection has; the scale's last one, C2, would only ever show an empty list.
+                ForEach(Set(store.phrases.compactMap(\.difficulty)).sorted(), id: \.self) { level in
                     Text(level.label(for: store.data.difficultyDisplay)).tag(Optional(level))
                 }
             }
@@ -219,13 +252,14 @@ struct LibraryView: View {
             MenuControlLabel(title: grouped ? "\(levelTitle) · By verb" : LocalizedStringKey(levelTitle),
                                 systemImage: "line.3.horizontal.decrease")
         }.accessibilityIdentifier("libraryFilter").accessibilityLabel("Filter phrases")
-            .accessibilityValue(grouped ? "\(difficulty?.rawValue ?? "All levels") · By verb" : (difficulty?.rawValue ?? "All levels"))
+            .accessibilityValue(grouped ? "\(levelTitle) · By verb" : LocalizedStringKey(levelTitle))
     }
 
     /// The title sits centered as a navigation bar would place it, with Home's plain ink glyphs beside it:
     /// the system bar draws its own capsules around toolbar items, which look nothing like Home.
     private var header: some View {
-        ZStack {
+        // At the larger reading sizes a centered title would run under the buttons.
+        ZStack(alignment: typeSize.isAccessibilitySize ? .leading : .center) {
             Text("Phrases").font(.subheadline.weight(.medium)).frame(minHeight: 44)
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: Spacing.sm) {
@@ -236,7 +270,7 @@ struct LibraryView: View {
                 Button { listening = true } label: {
                     Image(systemName: "headphones").frame(width: 44, height: 44)
                 }.buttonStyle(PressStyle()).accessibilityLabel("Listen continuously").accessibilityIdentifier("openListening")
-            }
+            }.dynamicTypeSize(...DynamicTypeSize.accessibility3) // past this the two glyphs outgrow their 44 pt targets
         }.foregroundStyle(Palette.ink).padding(.top, Spacing.xs)
     }
 
@@ -262,12 +296,12 @@ struct LibraryView: View {
         Menu {
             ForEach(PhraseSort.allCases, id: \.self) { sort in
                 Button { store.configure(sort: sort) } label: {
-                    if store.data.sortOrder == sort { Label(sort.title, systemImage: "checkmark") } else { Text(sort.title) }
+                    if store.data.sortOrder == sort { Label(LocalizedStringKey(sort.title), systemImage: "checkmark") } else { Text(LocalizedStringKey(sort.title)) }
                 }
             }
         } label: {
             MenuControlLabel(title: LocalizedStringKey(store.data.sortOrder.title), systemImage: "arrow.up.arrow.down")
-        }.accessibilityLabel("Sort phrases").accessibilityValue(store.data.sortOrder.title)
+        }.accessibilityLabel("Sort phrases").accessibilityValue(LocalizedStringKey(store.data.sortOrder.title))
     }
 
     /// Literal keys per branch, so each count gets its own plural form ("1 idiom", "%lld件").
@@ -311,7 +345,7 @@ struct LibraryView: View {
 struct VerbGroupView: View {
     @Environment(PurchaseStore.self) private var purchases
     @Environment(LearningStore.self) private var store
-    @State private var purchase = false
+    @Environment(ProPresenter.self) private var pro
     let verb: String
     var difficulty: PhraseDifficulty? = nil
     /// Opened from the Saved collection: the family shows only the saved phrases its card counted.
@@ -320,28 +354,37 @@ struct VerbGroupView: View {
         let family = store.phrases.filter { !$0.isIdiom && $0.baseVerb == verb && (difficulty == nil || $0.difficulty == difficulty) }
         let phrases = store.data.sortOrder.ordered(family.filter {
             purchases.allows($0) && (!savedOnly || store.data.saved.contains($0.id))
-        }, reviews: store.data.reviews)
+        }, reviews: store.data.listReviews)
         // The rest of the family, for the free plan: comparing look for with look into is the point of a family.
         let locked = savedOnly ? 0 : family.filter { !purchases.allows($0) }.count
+        let siblings = PhraseSiblings(phrases)
         PaperPage {
             VStack(alignment: .leading, spacing: Spacing.lg) {
                 Text("\(phrases.count) phrases").font(.caption.monospacedDigit()).foregroundStyle(Palette.secondary)
                 LazyVStack(spacing: 0) {
                     ForEach(phrases) { phrase in
-                        NavigationLink { PhraseDetailView(phrase: phrase, siblings: phrases) } label: { PhraseRow(phrase: phrase) }.buttonStyle(RowPressStyle()).accessibilityIdentifier("phraseRow-\(phrase.id)")
+                        NavigationLink { PhraseDetailView(phrase: phrase, siblings: siblings) } label: { PhraseRow(phrase: phrase) }.buttonStyle(RowPressStyle()).accessibilityIdentifier("phraseRow-\(phrase.id)")
                         Divider()
                     }
                 }
                 if locked > 0 {
-                    ProAppearanceNote(text: "\(locked) more \(verb) phrases with Izzy Pro", identifier: "verbGroupUnlockPro") { purchase = true }
+                    ProAppearanceNote(text: "\(locked) more \(verb) phrases with Izzy Pro", identifier: "verbGroupUnlockPro") { pro.open(from: "verbGroup") }
                         .onAppear { Analytics.shared.record(.proLockShown, ["place": "verbGroup"]) }
                 }
             }
         }.navigationTitle(verb).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { PhraseSortMenu() } }
-            .sheet(isPresented: $purchase) { PurchaseView(from: "verbGroup") }
-            .closesForReviewRequest($purchase)
     }
+}
+
+/// The list a phrase was opened from, in its order, for Phrase notes to swipe through.
+///
+/// Every card on Home and every row of a list carries it, and SwiftUI compares what a view is given with what it
+/// was given before. Comparing two arrays goes through each phrase in them, and with Pro's whole collection that
+/// was thousands of phrases for each of thousands of cards on every swipe. A reference is compared as one thing.
+final class PhraseSiblings: Sendable {
+    let phrases: [Phrase]
+    init(_ phrases: [Phrase]) { self.phrases = phrases }
 }
 
 struct PhraseDetailView: View {
@@ -349,18 +392,20 @@ struct PhraseDetailView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let phrase: Phrase
     /// The list this phrase was opened from: swiping left and right moves through it in the same order.
-    var siblings: [Phrase] = []
+    var siblings: PhraseSiblings
     @State private var shown: String?
 
     var body: some View {
-        let pages = siblings.filter { purchases.allows($0) }
+        let pages = siblings.phrases.filter { purchases.allows($0) }
         if purchases.allows(phrase), pages.count > 1, pages.contains(where: { $0.id == phrase.id }) {
             let current = shown ?? phrase.id
             TabView(selection: Binding(get: { current }, set: { shown = $0 })) {
                 // Only the pager carries the title and Save button; per-page toolbars would stack up.
-                ForEach(pages) { page in PhraseContentView(phrase: page, paged: true).tag(page.id) }
+                ForEach(pages) { page in PagerPage { PhraseContentView(phrase: page, paged: true) }.tag(page.id) }
             }.tabViewStyle(.page(indexDisplayMode: .never))
                 .accessibilityIdentifier("phraseNotesPages")
+                // Swiped pages stop at the bars, so they fade out there over the same paper as the bars' own.
+                .softScrollEdges().background { ReadingBackground() }
                 .navigationTitle("Phrase notes").navigationBarTitleDisplayMode(.inline)
                 // Home and the Phrases list hide their own bar; say plainly that this screen wants one.
                 .toolbar(.visible, for: .navigationBar)
@@ -387,7 +432,7 @@ private struct PhraseContentView: View {
     @State private var session: PracticeSelection?
     @State private var note = ""
     @State private var now = Date.now
-    @State private var purchase = false
+    @Environment(ProPresenter.self) private var pro
 
     /// Top to bottom: what the phrase is, what it means, recall, how to use it, where it leads, then your own practice.
     var body: some View {
@@ -419,7 +464,7 @@ private struct PhraseContentView: View {
                     TextField("Add an example…", text: $note, axis: .vertical).lineLimit(3...6).padding(Spacing.md).background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.medium)).accessibilityIdentifier("personalNote")
                         .disabled(!canWrite)
                     if !canWrite {
-                        Button { purchase = true } label: {
+                        Button { pro.open(from: "noteLimit") } label: {
                             Text("The free plan keeps up to \(AccessPolicy.freeKeepLimit) notes. See Izzy Pro")
                                 .font(.footnote).foregroundStyle(Palette.secondary).multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -432,8 +477,6 @@ private struct PhraseContentView: View {
         }.modifier(PageChrome(paged: paged, phraseID: phrase.id))
             .onAppear { note = store.data.notes[phrase.id] ?? ""; now = .now }
             .onChange(of: note) { _, newValue in store.note(newValue, for: phrase.id) }
-            .sheet(isPresented: $purchase) { PurchaseView(from: "noteLimit") }
-            .closesForReviewRequest($purchase)
             .onChange(of: scenePhase) { _, value in if value == .active { now = .now } else { voice.stopPlayback() } }
             // The rating row's intervals and today's highlight follow the clock, as on Home.
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now }

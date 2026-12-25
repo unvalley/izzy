@@ -18,7 +18,11 @@ enum Palette {
     static let paper = adaptive(0xFAFAFA, 0x141414)
     static let ink = adaptive(0x202020, 0xF2F2F2)
     static let secondary = adaptive(0x686868, 0xA5A5A5)
+    /// The same quiet text where it lies on a landscape: over the darker photos the gray above falls below 3:1.
+    static let secondaryOnPhoto = adaptive(0x444444, 0xC0C0C0)
     static let surface = adaptive(0xF0F0F0, 0x252525)
+    /// Paper that is held rather than read on: the cards and tickets that lie on top of a page or a landscape.
+    static let card = adaptive(0xFFFFFF, 0x1E1E1E)
     /// Image edges: pure black or white at 10%, never a tinted gray.
     static let outline = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.1) : UIColor(white: 0, alpha: 0.1) })
 }
@@ -48,7 +52,7 @@ enum Spacing {
     static let xl: CGFloat = 32
 }
 
-/// Four radii. Nested shapes stay concentric: outer radius = inner radius + the padding between them.
+/// Three radii. Nested shapes stay concentric: outer radius = inner radius + the padding between them.
 enum Radius {
     /// Cells, small tiles and the calendar's today mark.
     static let small: CGFloat = 12
@@ -59,6 +63,7 @@ enum Radius {
 }
 
 /// Springs without bounce, short enough to stay out of the way. Exits are quieter than entrances.
+/// Only things a hand moves, the cards and tickets, settle with a little give.
 enum Motion {
     /// State changes the learner caused: selection pills, icon swaps, card moves.
     static let snappy = Animation.spring(duration: 0.3, bounce: 0)
@@ -66,6 +71,12 @@ enum Motion {
     static let entrance = Animation.spring(duration: 0.5, bounce: 0)
     /// With Reduce Motion, only a short fade remains.
     static let reducedFade = Animation.easeOut(duration: 0.15)
+    /// A card or ticket turning over: long enough to be seen edge-on, settling without a wobble.
+    static let turn = Animation.spring(duration: 0.5, bounce: 0.12)
+    /// A pile stepping up once its front card has gone to the back.
+    static let deal = Animation.spring(duration: 0.42, bounce: 0.22)
+    /// One look giving way to another behind the cards.
+    static let look = Animation.easeInOut(duration: 0.35)
 }
 
 extension AppTheme {

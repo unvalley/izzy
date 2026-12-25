@@ -10,15 +10,12 @@ import Observation
     var errorMessage: String?
     private let file: URL
     private var writable = true
-    /// True when no progress file existed at launch. Only then may the device language pick the default explanations.
-    let isFreshInstall: Bool
 
     init(file: URL? = nil) {
         self.file = file ?? URL.applicationSupportDirectory.appending(path: "Izzy/learning.json")
         do { phrases = try Catalog.load() }
         catch { errorMessage = "The phrase collection couldn't be loaded. Please reinstall the app." }
-        isFreshInstall = !FileManager.default.fileExists(atPath: self.file.path)
-        if !isFreshInstall {
+        if FileManager.default.fileExists(atPath: self.file.path) {
             do {
                 let loaded = try JSONDecoder().decode(LearningData.self, from: Data(contentsOf: self.file))
                 guard loaded.schema == 1 else { throw CocoaError(.coderReadCorrupt) }
@@ -101,9 +98,9 @@ import Observation
     }
     func finishOnboarding() { data.onboardingDone = true; persist() }
     func skipDailyGoal() { data.dailyGoalSkipped = true; persist() }
-    /// First launch only: explanations follow the device language until the learner chooses otherwise in Settings.
+    /// Explanations follow the app's language until the introduction is finished; from then on the choice in Settings stands.
     func configureDefaultLanguage(japanese: Bool) {
-        guard isFreshInstall else { return }
+        guard data.needsOnboarding, data.japaneseHints != japanese else { return }
         data.japaneseHints = japanese
         persist()
     }

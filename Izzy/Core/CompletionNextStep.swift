@@ -2,18 +2,20 @@ import Foundation
 
 /// The one thing Home's completion offers beyond tomorrow's reviews, most important first. Most people
 /// leave a learning app within its first days, long before a free plan runs out, so a finished day first
-/// asks for what brings them back (a reminder at the hour they just studied), then offers the Pro trial
-/// while it can still shape what they learn. Either can be put off for a week.
+/// asks for what brings them back (a reminder at the hour they just studied), then ends with one card more:
+/// a Pro expression to turn over, and the way to the rest. Either can be put off for a week.
 enum CompletionNextStep: Equatable, Sendable {
     case freePlanFinished
     case proReviewsWaiting
     case reminder
-    case trial
+    case extraCard
 
     static let snooze: TimeInterval = 7 * 86_400
     /// Where Home keeps when each card was put off.
     static let reminderSnoozedKey = "completion.reminderSnoozed"
-    static let trialSnoozedKey = "completion.trialSnoozed"
+    static let extraCardSnoozedKey = "completion.extraCardSnoozed"
+    /// When the extra card was last turned over: once turned, it stays face up for the day.
+    static let extraCardTurnedKey = "completion.extraCardTurned"
 
     struct State: Sendable {
         var hasFullAccess = false
@@ -22,8 +24,9 @@ enum CompletionNextStep: Equatable, Sendable {
         var remindersOn = false
         var notificationsDenied = false
         var reminderSnoozed: Date?
-        var trialOffered = false
-        var trialSnoozed: Date?
+        /// There is a Pro expression this learner has not met.
+        var hasExtraCard = false
+        var extraCardSnoozed: Date?
     }
 
     static func choose(_ state: State, now: Date) -> CompletionNextStep? {
@@ -33,7 +36,7 @@ enum CompletionNextStep: Equatable, Sendable {
             if state.pausedProReviews > 0 { return .proReviewsWaiting }
         }
         if !state.remindersOn, !state.notificationsDenied, !snoozed(state.reminderSnoozed) { return .reminder }
-        if state.trialOffered, !snoozed(state.trialSnoozed) { return .trial }
+        if !state.hasFullAccess, state.hasExtraCard, !snoozed(state.extraCardSnoozed) { return .extraCard }
         return nil
     }
 

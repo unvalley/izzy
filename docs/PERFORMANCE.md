@@ -133,5 +133,49 @@ within a run:
 
 Within the last run a Home render costs 5.2 ms instead of 40 ms (about 7.7×
 less), below the 16.7 ms frame budget the old shape exceeded on every state
-change. Not yet measured: the paged `TabView` in Explore still builds a view
-for every visible phrase; that is the next experiment if swiping feels heavy.
+change. The paged `TabView` in Explore was left for a later measurement, which
+is the next section.
+
+## The whole collection in the pagers (2026-12-25)
+
+With Pro, Explore all but stopped. Home renders on every swipe, on every rating
+and every 30 seconds, and with all 3,548 phrases each of those kept the main
+thread busy for 8 to 26 seconds. Swiping was last measured with 614 phrases,
+before the cards carried the list described first below. Two things grew with the
+collection:
+
+- **Every card was given the whole list**, for Phrase notes to swipe through in the
+  same order. SwiftUI compares what a view is given with what it was given before,
+  and comparing two arrays goes through each phrase in them: 3,548 phrases for each
+  of 3,548 cards. The list now travels as a reference, `PhraseSiblings`, which is
+  compared as one thing.
+- **Every page was built.** A paged `TabView` asks each page how many views it
+  holds. The bodies of `FeaturedPhraseView` and `PhraseContentView` begin with a
+  choice between two views, so they had to run to answer, for all 3,548 pages. Each
+  page now sits in `PagerPage`, a container, which always answers one. Only the
+  pages near the one on show are built.
+
+Release builds on an iPhone SE (3rd generation) simulator, iOS 26.5, on an Apple
+M3 Mac, with Pro from the local StoreKit file and every level chosen. The numbers
+are seconds of CPU time on the app's main thread, read once it had rested for a
+second, so they include the animation. One run each.
+
+| Action | Before | After |
+| --- | ---: | ---: |
+| Open Explore | 0.78 | 0.42 |
+| One swipe | 7.7 | 0.17 |
+| Rate a card, which turns to the next | 26.0 | 0.44 |
+| Open Phrase notes from a card | 38.6 | 1.13, then 0.59 |
+| 30 seconds of rest on Phrase notes | 15.8 | 0.11 |
+| Memory with Phrase notes open | 364 MB | 86 MB |
+
+One of the 30-second renders fell inside the 38.6 seconds. With the first change
+alone a swipe was already quick, but opening Phrase notes still took 2.3 seconds
+and 314 MB.
+
+The other screens that hold the whole collection, after the change: opening
+Phrases 1.18 seconds the first time, one flick of its list 0.72, typing a
+four-letter search 0.95, of which the search itself was 0.14, and each new phrase
+in continuous listening 0.07. At launch the app's own code took about 0.17 seconds
+of the main thread; the rest was the system loading. None of this was measured on
+an iPhone.

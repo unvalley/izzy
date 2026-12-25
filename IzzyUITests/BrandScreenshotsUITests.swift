@@ -41,7 +41,9 @@ import XCTest
         XCTFail("No tab named \(names.joined(separator: " or "))")
     }
 
+    /// The app asks for the home indicator to be hidden here, which iOS does a few seconds after the last touch.
     private func capture(_ name: String) {
+        sleep(4)
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways

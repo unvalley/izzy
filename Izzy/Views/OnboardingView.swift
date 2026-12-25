@@ -2,22 +2,24 @@ import SwiftUI
 
 /// Lightweight, local-only introduction shown once on a fresh install.
 /// Finishing hands over to the daily goal sheet, so the pace stays the learner's explicit choice.
-/// Copy follows the saved meaning language, which a fresh install takes from the device language,
+/// Copy follows the saved meaning language, which is the app's language until the introduction is finished,
 /// so the introduction and the purchase screen it opens never disagree. The first two pages are stills
 /// of Home built from its own parts and a free phrase from the catalog, so they always match the app.
 /// The third is an optional level check that sets the levels Home learns from and leads into Pro with
-/// the learner's own levels; the fourth is Pro.
+/// the learner's own levels; the fourth is Pro, or the ticket of someone who already has it.
 struct OnboardingView: View {
     private static let pages = 4, checkPage = 2, proPage = 3
     @Environment(LearningStore.self) private var store
     @Environment(PurchaseStore.self) private var purchases
+    @Environment(ReviewReminderCenter.self) private var reminders
+    @Environment(ProPresenter.self) private var pro
     @Environment(\.appAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     private var reduceMotion: Bool { MotionPreference.reduce(systemReduceMotion) }
     @State private var page = 0
-    @State private var purchase = false
     @State private var check = LevelCheckView.Stage.invitation
+    @State private var voice = VoicePractice()
     /// Shown as it will appear on Home, and free, so the learner meets it again without Pro.
     private var sample: Phrase? {
         store.phrases.first { $0.id == "07-catch-up" } ?? store.phrases.first { AccessPolicy.freePhraseIDs.contains($0.id) }
@@ -35,60 +37,69 @@ struct OnboardingView: View {
         return nil
     }
     private func names(_ levels: Set<PhraseDifficulty>) -> String {
-        levels.sorted().map(\.rawValue).joined(separator: japanese ? "・" : " · ")
+        levels.sorted().map(\.rawValue).joined(separator: japanese ? "・" : " and ")
     }
     /// Expressions at these levels for the kind Home learns, and how many of them the free plan opens.
     private func counts(_ levels: Set<PhraseDifficulty>) -> (all: Int, free: Int) {
         let at = store.phrases.filter { store.data.homeKindFilter.allows($0) && $0.difficulty.map(levels.contains) == true }
         return (at.count, at.filter { AccessPolicy.allows($0, purchased: false) }.count)
     }
-    /// A restored or existing purchase turns the last page into a confirmation instead of an invitation.
-    private var purchased: Bool { purchases.isPurchased }
     private var title: String {
         switch page {
         // Each title fits one line at the default text size on a 375pt-wide iPhone.
         case 0: return japanese ? "使える英語を、毎日。" : "Learn real English."
         case 1: return japanese ? "復習で、身につく。" : "Remember for good."
         case Self.checkPage:
-            if let recommended { return japanese ? "おすすめは\(names(recommended))。" : "Start with \(names(recommended))." }
+            if let recommended { return japanese ? "おすすめは\(names(recommended))。" : "Try \(names(recommended))." }
             if check == .asking { return japanese ? "この意味は？" : "What does it mean?" }
             return japanese ? "レベルを確かめる。" : "Find your level."
         default:
-            if purchased { return japanese ? "Izzy Proが有効です。" : "Izzy Pro is ready." }
-            return japanese ? "もっと学ぶなら、Pro。" : "More with Izzy Pro."
+            switch purchases.ticket {
+            case .owned: return japanese ? "Izzy Proが有効です。" : "Izzy Pro is ready."
+            case .trial: return japanese ? "無料体験中です。" : "Your trial is running."
+            case nil: return japanese ? "もっと学ぶなら、Pro。" : "More with Izzy Pro."
+            }
         }
     }
     private var description: String {
         switch page {
-        case 0: return japanese ? "句動詞やイディオムを、意味と例文から。音声を聞いて、会話で使うイメージをつかみましょう。" : "Explore phrasal verbs and idioms through meanings, examples and audio. Discover how they fit into everyday conversation."
-        case 1: return japanese ? "毎日の小さな学習と、忘れる前の復習。覚え具合に合わせて、次に復習する日が決まります。1日に学ぶ数は自分で決められます。" : "Learn a little each day and revisit what you've learned. Your next review adapts to how well you remember. You choose how many new expressions to learn each day."
+        // Each Japanese sentence fits one line there too, so none ends in a line of two or three characters.
+        case 0: return japanese ? "句動詞やイディオムを、意味と例文から。\n音声で、会話での使い方もつかめます。" : "Explore phrasal verbs and idioms through meanings, examples and audio. Discover how they fit into everyday conversation."
+        case 1: return japanese ? "毎日の小さな学習と、忘れる前の復習。\n覚え具合で、次に復習する日が決まります。\n1日に学ぶ数は自分で決められます。" : "Learn a little each day and revisit what you've learned. Your next review adapts to how well you remember. You choose how many new expressions to learn each day."
         case Self.checkPage:
             if let recommended {
                 let count = counts(recommended)
-                if purchased {
-                    return japanese ? "\(names(recommended))の\(count.all.formatted())表現を、Homeで学んでいきます。"
+                if purchases.hasFullAccess {
+                    return japanese ? "\(names(recommended))の\(count.all.formatted())表現をホームで学びます。"
                         : "Home will work through the \(count.all.formatted()) expressions at \(names(recommended))."
                 }
-                return japanese ? "\(names(recommended))の表現は\(count.all.formatted())個。無料で\(count.free)個、Izzy Proならすべて学べます。"
-                    : "\(names(recommended)) holds \(count.all.formatted()) expressions: \(count.free) free, and every one with Izzy Pro."
+                return japanese ? "\(names(recommended))の表現は\(count.all.formatted())個。\n無料で\(count.free)個、Izzy\u{A0}Proならすべて学べます。"
+                    : "\(names(recommended)) have \(count.all.formatted()) expressions: \(count.free) free, and all of them with Izzy\u{A0}Pro."
             }
             if check == .asking {
-                return japanese ? "知らなければ「わからない」を。当て推量より、結果が正確になります。"
-                    : "If you don't know, choose “Not sure”: the result is truer than with a guess."
+                return japanese ? "知らなければ「わからない」を。\n当て推量より、結果が正確になります。"
+                    : "If you don't know, choose “Not sure”. It gives you a better result than a guess."
             }
             let questions = LevelCheck.levels.count * 2
-            return japanese ? "\(questions)問、1分ほど。答えに合わせて、Homeで学ぶレベルを選びます。"
+            return japanese ? "\(questions)問、1分ほど。\n答えから、ホームで学ぶレベルを選びます。"
                 : "\(questions) questions, about a minute. Your answers choose the levels Home teaches."
         default:
-            // The card below lists the Pro facts; this line adds only what the card does not say.
-            if purchased { return japanese ? "購入済みの内容を、この端末でそのまま使えます。" : "Your purchase is active on this device." }
+            // The picture below carries the facts; this line adds only what it does not say.
+            switch purchases.ticket {
+            case .owned: return japanese ? "購入済みの内容を、この端末で使えます。" : "Your purchase is active on this device."
+            case .trial(_, let ends):
+                let until = ends.formatted(date: .long, time: .shortened)
+                return japanese ? "\(until)まで使えます。\n終わると自動で無料プランに戻ります。"
+                    : "Everything is open until \(until). Then Izzy returns to the free plan by itself."
+            case nil: break
+            }
             if let recommended {
                 let count = counts(recommended)
-                return japanese ? "Izzy Proなら、\(names(recommended))の\(count.all.formatted())表現をすべて。無料でも\(count.free)表現から始められます。"
-                    : "Izzy Pro opens all \(count.all.formatted()) expressions at \(names(recommended)). You can start with \(count.free) for free."
+                return japanese ? "\(names(recommended))の表現は、無料で\(count.free)個。\nIzzy\u{A0}Proなら、\(count.all.formatted())個すべて学べます。"
+                    : "Izzy\u{A0}Pro opens all \(count.all.formatted()) expressions at \(names(recommended)). You can start with \(count.free) for free."
             }
             let facts = facts
-            return japanese ? "無料でも句動詞\(facts.freePhrasalVerbs)個とイディオム\(facts.freeIdioms)個から始められます。"
+            return japanese ? "まずは無料で。\n句動詞\(facts.freePhrasalVerbs)個とイディオム\(facts.freeIdioms)個を学べます。"
                 : "Start free with \(facts.freePhrasalVerbs) phrasal verbs and \(facts.freeIdioms) idioms."
         }
     }
@@ -96,10 +107,19 @@ struct OnboardingView: View {
         if page < Self.proPage { return japanese ? "次へ" : "Continue" }
         return japanese ? "はじめる" : "Get started"
     }
+    /// Pro as it is: the next cards at the learner's levels, to swipe, turn over and hear before deciding anything.
+    private var cards: [Phrase] {
+        guard page == Self.proPage, !purchases.hasFullAccess, !dynamicTypeSize.isAccessibilitySize else { return [] }
+        return ProOffer(phrases: store.phrases, memory: store.data.memoryReviews ?? [:], kind: store.data.homeKindFilter,
+                        levels: store.data.homeLevelFilter, focus: store.data.focus).deck(leading: nil, phrases: store.phrases)
+    }
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.lg) {
+        let cards = cards
+        return GeometryReader { geometry in
+            // A low screen keeps every page in one piece by giving up margins, not content.
+            let isShort = geometry.size.height < 620 && !dynamicTypeSize.isAccessibilitySize
+            SteadyScroll { isHeld in
+                VStack(alignment: .leading, spacing: isShort ? Spacing.md : Spacing.lg) {
                     // One line: short copy fits as is; larger text shrinks slightly, accessibility sizes wrap.
                     // Each page is seen once, so its title, text and illustration enter in steps.
                     Text(title).font(Typography.phrase)
@@ -110,24 +130,26 @@ struct OnboardingView: View {
                     Text(description).font(Typography.meaning).foregroundStyle(Palette.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .staggeredEntrance(1)
-                    illustration
+                    illustration(cards: cards, isHeld: isHeld, isShort: isShort)
                         .frame(maxWidth: .infinity, minHeight: 260)
                         .staggeredEntrance(2)
-                    if page == Self.proPage && !purchased {
+                    if page == Self.proPage && !purchases.hasFullAccess {
                         SecondaryButton(title: purchases.canStartTrial
                                             ? (japanese ? "\(AccessPolicy.trialDays)日間、無料でProを試す" : "Try Pro free for \(AccessPolicy.trialDays) days")
                                             : (japanese ? "Proの詳細を見る" : "Explore Pro"),
-                                        identifier: "onboardingPro") { purchase = true }
+                                        identifier: "onboardingPro") { pro.open(from: "onboarding") }
                             .staggeredEntrance(3)
                     }
                     Spacer(minLength: 0)
                 }.id(page)
-                .padding(Spacing.lg)
+                .padding([.horizontal, .bottom], Spacing.lg).padding(.top, isShort ? Spacing.sm : Spacing.lg)
                 .frame(maxWidth: 520)
                 .frame(minHeight: max(0, geometry.size.height), alignment: .top)
                 .frame(maxWidth: .infinity)
             }
         }
+        .onChange(of: page) { _, _ in voice.stopPlayback() }
+        .onDisappear { voice.stopPlayback() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: Spacing.md) {
                 HStack(spacing: Spacing.xs) {
@@ -143,11 +165,12 @@ struct OnboardingView: View {
                 .background(Palette.paper)
         }
         .background(Palette.paper).foregroundStyle(Palette.ink)
-        .sheet(isPresented: $purchase) { PurchaseView(from: "onboarding") }
+        // "Start learning" on the new ticket ends the introduction too, so the closing sheet uncovers Home.
+        .onChange(of: reminders.reviewRequest) { _, request in if request != nil { store.finishOnboarding() } }
     }
 
-    /// The page's way forward. Before the check has a result it is optional, so moving on is a plain Skip
-    /// rather than the screen's main action; with a result, the main action takes its levels.
+    /// The page's way forward. The check is optional, so until it has a result moving on is a plain Skip under
+    /// the button that starts it; with a result, the main action takes its levels.
     @ViewBuilder private var continueControl: some View {
         if page == Self.checkPage, let recommended {
             VStack(spacing: Spacing.xxs) {
@@ -159,9 +182,15 @@ struct OnboardingView: View {
                     .accessibilityIdentifier("levelCheckAllLevels")
             }
         } else if page == Self.checkPage {
-            Button(japanese ? "スキップ" : "Skip") { finishCheck(nil, step: check == .asking ? "abandoned" : "skipped") }
-                .font(Typography.control).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(PressStyle())
-                .accessibilityIdentifier("onboardingContinue")
+            VStack(spacing: Spacing.xxs) {
+                if check == .invitation {
+                    PrimaryButton(title: japanese ? "チェックを始める" : "Start the check") { check = .asking }
+                        .accessibilityIdentifier("levelCheckStart")
+                }
+                Button(japanese ? "スキップ" : "Skip") { finishCheck(nil, step: check == .asking ? "abandoned" : "skipped") }
+                    .font(Typography.control).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(PressStyle())
+                    .accessibilityIdentifier("onboardingContinue")
+            }
         } else {
             PrimaryButton(title: continueTitle) {
                 if page < Self.proPage {
@@ -179,31 +208,59 @@ struct OnboardingView: View {
         page += 1
     }
 
-    @ViewBuilder private var illustration: some View {
+    @ViewBuilder private func illustration(cards: [Phrase], isHeld: Binding<Bool>, isShort: Bool) -> some View {
         if page < Self.checkPage, let sample {
-            homePreview(sample)
+            homePreview(sample, isShort: isShort)
         } else if page == Self.checkPage {
-            LevelCheckView(stage: $check)
-        } else {
+            LevelCheckView(stage: $check, isShort: isShort)
+        } else if let ticket = purchases.ticket, !dynamicTypeSize.isAccessibilitySize {
+            proTicket(ticket, isHeld: isHeld, isShort: isShort)
+        } else if cards.isEmpty {
             proCard
+        } else {
+            proDeck(cards, isHeld: isHeld, isShort: isShort)
+        }
+    }
+
+    /// Pro bought on another device, or before a reinstall, or a moment ago: the ticket is the picture.
+    private func proTicket(_ ticket: ProTicket, isHeld: Binding<Bool>, isShort: Bool) -> some View {
+        let look = ProLook(background: store.data.backgroundChoice, typeface: store.data.typefaceChoice)
+        let scale = isShort ? 0.74 : 0.86
+        return ProTicketView(ticket: ticket, look: look, isHeld: isHeld)
+            .scaleEffect(scale)
+            .frame(width: ProTicketFace.size.width * scale, height: ProTicketFace.size.height * scale)
+            .padding(.vertical, isShort ? Spacing.md : Spacing.lg)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onLandscapePanel(look.background)
+    }
+
+    private func proDeck(_ cards: [Phrase], isHeld: Binding<Bool>, isShort: Bool) -> some View {
+        VStack(spacing: Spacing.sm) {
+            PhraseCardDeck(cards: cards, typeface: store.data.typeface(fullAccess: false), voice: voice, isHeld: isHeld)
+                .accessibilityIdentifier("onboardingIllustration")
+                .padding(.vertical, isShort ? Spacing.md : Spacing.xl)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onLandscapePanel(store.data.background(fullAccess: false))
+            Text(japanese ? "\(catalogClaim)。買い切り・自動更新なし。" : "\(catalogClaim). One purchase, yours to keep.")
+                .font(.caption).foregroundStyle(Palette.secondary)
         }
     }
 
     /// Home as the learner will see it: the phrase over their background, then either the meaning
     /// and example that the info button raises, or the review answers with their next intervals.
-    private func homePreview(_ phrase: Phrase) -> some View {
+    private func homePreview(_ phrase: Phrase, isShort: Bool) -> some View {
         VStack(spacing: Spacing.md) {
             VStack(spacing: Spacing.xs) {
                 Text(phrase.phrase).phraseFont(.largeTitle).lineLimit(1).minimumScaleFactor(0.6)
-                if let difficulty = phrase.difficulty { PhraseDifficultyLabel(difficulty: difficulty) }
+                if let difficulty = phrase.difficulty { PhraseDifficultyLabel(difficulty: difficulty, color: Palette.secondaryOnPhoto) }
                 HStack(spacing: Spacing.xl) {
                     Image(systemName: "speaker.wave.2")
                     // The button that raises the sheet below carries the accent on the first page.
                     Image(systemName: "info.circle").foregroundStyle(page == 0 ? accent.mark : Palette.ink)
                     Image(systemName: "bookmark")
                 }.font(.title3).padding(.top, Spacing.xs).accessibilityHidden(true)
-            }.padding(.top, Spacing.xl).padding(.horizontal, Spacing.lg)
-            Spacer(minLength: Spacing.lg)
+            }.padding(.top, isShort ? Spacing.lg : Spacing.xl).padding(.horizontal, Spacing.lg)
+            Spacer(minLength: isShort ? 0 : Spacing.lg)
             if page == 0 {
                 answerPeek(phrase)
             } else {
@@ -212,10 +269,10 @@ struct OnboardingView: View {
                     .padding([.horizontal, .bottom], Spacing.md)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 400)
-        .background { TodayLandscapeBackground(background: store.data.background(fullAccess: purchased)) }
-        .clipShape(RoundedRectangle(cornerRadius: Radius.large))
-        .overlay { RoundedRectangle(cornerRadius: Radius.large).strokeBorder(Palette.secondary.opacity(0.15)) }
+        .frame(maxWidth: .infinity, minHeight: isShort ? 320 : 400)
+        .onLandscapePanel(store.data.background(fullAccess: purchases.hasFullAccess))
+        // The landscape is larger than the panel that crops it; the VoiceOver frame is the panel.
+        .contentShape(.accessibility, RoundedRectangle(cornerRadius: Radius.large))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("onboardingIllustration")
         .allowsHitTesting(false)
@@ -271,5 +328,14 @@ struct OnboardingView: View {
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.large))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("onboardingIllustration")
+    }
+}
+
+private extension View {
+    /// The panel a page's picture sits on: the landscape Home wears, cropped to a card.
+    func onLandscapePanel(_ background: TodayBackground) -> some View {
+        self.background { TodayLandscapeBackground(background: background) }
+            .clipShape(RoundedRectangle(cornerRadius: Radius.large))
+            .overlay { RoundedRectangle(cornerRadius: Radius.large).strokeBorder(Palette.secondary.opacity(0.15)) }
     }
 }

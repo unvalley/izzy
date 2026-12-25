@@ -13,7 +13,6 @@ final class ProOfferTests: XCTestCase {
         let offer = ProOffer(phrases: phrases, memory: met(Array(free.prefix(7))), kind: .all)
         XCTAssertEqual(offer.freeLearned, 7)
         XCTAssertEqual(offer.freeTotal, AccessPolicy.freeIDs.count)
-        XCTAssertEqual(offer.lockedCount, phrases.count - free.count, "every Pro expression is still to come")
     }
 
     func testNextIsWhatHomeWouldIntroduceWithPro() throws {
@@ -37,6 +36,47 @@ final class ProOfferTests: XCTestCase {
         let after = ProOffer(phrases: phrases, memory: met(first), kind: .phrasalVerbs, count: 1).next
         XCTAssertNotEqual(first.map(\.id), after.map(\.id), "a phrase met during a trial or before a refund is not news")
         XCTAssertEqual(ProOffer(phrases: phrases, memory: met(first), kind: .phrasalVerbs).paused, 1, "its reviews wait for Pro")
+    }
+
+    func testTheCardsShowBothKindsAtTheLearnersLevels() throws {
+        let phrases = try Catalog.load()
+        let offer = ProOffer(phrases: phrases, memory: [:], kind: .all, levels: PhraseLevelFilter(levels: [.b1]))
+        XCTAssertEqual(offer.cards.count, ProOffer.cardCount)
+        XCTAssertEqual(offer.cards.prefix(6).map(\.isIdiom), [false, true, false, true, false, true], "a few cards show the range")
+        XCTAssertTrue(offer.cards.allSatisfy { $0.difficulty == .b1 && !AccessPolicy.allows($0, purchased: false) })
+        XCTAssertEqual(Set(offer.cards.map(\.id)).count, offer.cards.count)
+        let verbs = ProOffer(phrases: phrases, memory: [:], kind: .phrasalVerbs)
+        XCTAssertEqual(verbs.cards.count, ProOffer.cardCount, "one kind alone still fills the pile")
+        XCTAssertTrue(verbs.cards.allSatisfy { !$0.isIdiom })
+    }
+
+    func testTheDeckLeadsWithTheTappedExpression() throws {
+        let phrases = try Catalog.load()
+        let offer = ProOffer(phrases: phrases, memory: [:], kind: .all)
+        let tapped = try XCTUnwrap(offer.cards.dropFirst(3).first)
+        let deck = offer.deck(leading: tapped, phrases: phrases)
+        XCTAssertEqual(deck.count, 7)
+        XCTAssertEqual(deck.first?.id, tapped.id)
+        XCTAssertEqual(Set(deck.map(\.id)).count, deck.count, "the tapped card is not in the pile twice")
+        XCTAssertEqual(offer.deck(leading: nil, phrases: phrases).map(\.id), offer.cards.prefix(7).map(\.id))
+        // Every expression at the learner's levels has been met: the pile falls back to the rest of Pro.
+        let met = met(phrases.filter { $0.difficulty == .a1 })
+        let emptied = ProOffer(phrases: phrases, memory: met, kind: .all, levels: PhraseLevelFilter(levels: [.a1]))
+        XCTAssertTrue(emptied.cards.isEmpty)
+        XCTAssertEqual(emptied.deck(leading: nil, phrases: phrases).count, 7)
+    }
+
+    func testTheExtraCardStaysForTheDayAndChangesTheNext() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let offer = ProOffer(phrases: try Catalog.load(), memory: [:], kind: .all)
+        let morning = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 7)))
+        let night = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 23, minute: 59)))
+        XCTAssertEqual(offer.extraCard(on: morning, calendar: calendar)?.id, offer.extraCard(on: night, calendar: calendar)?.id)
+        let month = try (0..<ProOffer.cardCount).map { try XCTUnwrap(calendar.date(byAdding: .day, value: $0, to: morning)) }
+        let cards = Set(month.compactMap { offer.extraCard(on: $0, calendar: calendar)?.id })
+        XCTAssertEqual(cards.count, ProOffer.cardCount, "a month of finished days without a repeat")
+        XCTAssertNil(ProOffer(phrases: [], memory: [:], kind: .all).extraCard(on: morning, calendar: calendar))
     }
 
     func testEveryLevelFromA2HasFreeExpressionsToTry() throws {

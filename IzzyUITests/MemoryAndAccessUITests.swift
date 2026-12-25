@@ -154,8 +154,8 @@ import StoreKitTest
             XCTAssertTrue(app.buttons["closeAnswer"].waitForExistence(timeout: 5))
             app.buttons["closeAnswer"].tap()
             if index == 0 {
-                XCTAssertTrue(app.buttons["memoryRate-again"].label.contains("10m"))
-                XCTAssertTrue(app.buttons["memoryRate-easy"].label.contains("4d"))
+                XCTAssertTrue(app.buttons["memoryRate-again"].label.contains("10 minutes"))
+                XCTAssertTrue(app.buttons["memoryRate-easy"].label.contains("4 days"))
                 capture("memory-answer")
             }
             let rating = app.buttons[index == 0 ? "memoryRate-again" : "memoryRate-good"]

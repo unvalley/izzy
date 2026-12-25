@@ -77,8 +77,8 @@ struct InviteView: View {
                     .font(.system(.title, design: .monospaced).weight(.semibold)).tracking(2)
                     .textSelection(.enabled).accessibilityIdentifier("inviteCode")
             }
-            Text(japanese ? "友達はこのコードで、Izzy Proを\(friendPrice)で購入できます。"
-                 : "With this code, friends can buy Izzy Pro at \(friendPrice).")
+            Text(japanese ? "友達はこのコードで、Izzy\u{A0}Proを\(friendPrice)で購入できます。"
+                 : "With this code, friends can buy Izzy\u{A0}Pro at \(friendPrice).")
                 .font(.subheadline).fixedSize(horizontal: false, vertical: true)
             ShareLink(item: link, message: Text(shareMessage)) {
                 SecondaryButtonLabel(title: japanese ? "招待リンクを送る" : "Send an invitation link", symbol: "square.and.arrow.up")
@@ -236,7 +236,7 @@ struct InviteView: View {
 
     private func outcomeText(_ outcome: ReferralRedemption) -> Text {
         switch outcome {
-        case .accepted: Text(japanese ? "コードを使いました。Izzy Proを\(friendPrice)で購入できます。" : "Done. You can buy Izzy Pro at \(friendPrice).")
+        case .accepted: Text(japanese ? "コードを使いました。Izzy\u{A0}Proを\(friendPrice)で購入できます。" : "Done. You can buy Izzy\u{A0}Pro at \(friendPrice).")
         case .alreadyInvited(let code): Text(japanese ? "このApple Accountでは、招待コード \(ReferralCode.display(code)) をすでに使っています。" : "This Apple Account already used the invitation code \(ReferralCode.display(code)).")
         case .ownCode: Text(japanese ? "自分の招待コードは使えません。" : "You can't use your own invitation code.")
         case .unknownCode: Text(japanese ? "このコードは見つかりませんでした。送ってくれた友達に確認してください。" : "That code wasn't found. Check it with the friend who sent it.")

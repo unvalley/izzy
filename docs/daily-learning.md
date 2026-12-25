@@ -12,10 +12,10 @@ version, not an inspection of the current installed Distinction app.
 
 ## Flow
 
-On a fresh install, a three-page introduction (phrases, spaced reviews, Izzy Pro)
-comes first and is never shown again; installs that already saved a goal skip it.
-Then, as on upgrades without a saved goal, the user confirms a daily
-new-expression goal. The presets are 5, 10 and 20, and a stepper allows any
+On a fresh install, a four-page introduction (phrases, spaced reviews, an optional
+level check, Izzy Pro) comes first and is never shown again; installs that already saved a goal skip it.
+Then, as on upgrades without a saved goal, a sheet over Home asks for a daily
+new-expression goal, a moment after Home has appeared. The presets are 5, 10 and 20, and a stepper allows any
 number from 1 to 50. Five is the initial
 selection, not an automatically confirmed goal; Decide later keeps five as the
 working pace and the sheet does not return. The
@@ -29,8 +29,8 @@ the order they had at the start of the day, rating moves on to the next card, an
 a completion page follows the last card once nothing is left. Both modes show the
 position at the bottom right; Explore counts the whole collection for the filter,
 including Pro expressions on the free plan (the Phrases list count does the same).
-Explore pages through the entire accessible catalog (1,370 expressions with Pro;
-the fixed 50-expression collection plus the Pro card otherwise). Each mode keeps
+Explore pages through the entire accessible catalog (every expression with Pro;
+the 100 fixed free expressions plus the Pro card otherwise). Each mode keeps
 its own browsing position while the view is alive. Switching modes, revealing an
 answer and swiping never rate an expression or consume the daily allowance.
 Explore also shows the rating row; rating there records the memory review and

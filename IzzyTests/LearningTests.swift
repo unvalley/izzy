@@ -181,8 +181,9 @@ final class LearningTests: XCTestCase {
             }
             XCTAssertFalse(phrase.japanese.isEmpty)
             XCTAssertFalse(phrase.easyEnglish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            XCTAssertEqual(phrase.explanation(in: .easyEnglish), phrase.easyEnglish)
-            XCTAssertEqual(phrase.explanation(in: .japanese), phrase.japanese)
+            // Shown in the authored words; the capital and the final stop may be added.
+            XCTAssertTrue(phrase.explanation(in: .easyEnglish).dropFirst().hasPrefix(phrase.easyEnglish.dropFirst()))
+            XCTAssertTrue(phrase.explanation(in: .japanese).hasPrefix(phrase.japanese))
         }
         for scene in Scene.all { XCTAssertGreaterThanOrEqual(phrases.filter { $0.scene == scene.id }.count, 6) }
     }
@@ -293,12 +294,17 @@ final class LearningTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appending(path: "learning.json")
+        let first = LearningStore(file: file)
+        XCTAssertTrue(first.data.needsOnboarding)
+        XCTAssertEqual(first.data.meaningLanguage, .japanese)
+        first.configureDefaultLanguage(japanese: false)
+        XCTAssertEqual(first.data.meaningLanguage, .easyEnglish)
+        // The app's language can still be changed before the introduction is finished, and the explanations follow it.
         let fresh = LearningStore(file: file)
-        XCTAssertTrue(fresh.isFreshInstall)
-        XCTAssertTrue(fresh.data.needsOnboarding)
+        XCTAssertEqual(fresh.data.meaningLanguage, .easyEnglish)
+        fresh.configureDefaultLanguage(japanese: true)
         XCTAssertEqual(fresh.data.meaningLanguage, .japanese)
         fresh.configureDefaultLanguage(japanese: false)
-        XCTAssertEqual(fresh.data.meaningLanguage, .easyEnglish)
         fresh.finishOnboarding()
         XCTAssertFalse(fresh.data.needsOnboarding)
         // Finishing the introduction leaves the daily pace for the learner to confirm.
@@ -307,7 +313,6 @@ final class LearningTests: XCTestCase {
         XCTAssertNil(reopened.errorMessage)
         XCTAssertTrue(reopened.data.onboardingDone)
         XCTAssertFalse(reopened.data.needsOnboarding)
-        XCTAssertFalse(reopened.isFreshInstall)
         XCTAssertEqual(reopened.data.meaningLanguage, .easyEnglish)
         // A later device-language change never overrides the saved choice.
         reopened.configureDefaultLanguage(japanese: true)
@@ -426,6 +431,39 @@ final class LearningTests: XCTestCase {
         XCTAssertEqual(PhraseSort.unpracticed.ordered(phrases, reviews: states).map(\.phrase), ["follow up", "bring up", "get across", "wrap up"])
         let subset = phrases.filter { ["bring up", "follow up"].contains($0.phrase) }
         XCTAssertEqual(PhraseSort.reviewDate.ordered(subset, reviews: states).map(\.phrase), ["bring up", "follow up"])
+    }
+
+    func testListsSortByTheReviewsHomeSchedules() throws {
+        let all = try Catalog.load()
+        let phrases = ["wrap up", "bring up", "get across", "follow up"].compactMap { name in all.first { $0.phrase == name } }
+        var data = LearningData()
+        // Rated on Home, due later; practised aloud only, due sooner; rated and practised, where Home's date counts.
+        data.memoryReviews = [phrases[0].id: MemoryScheduler.rate(nil, rating: .good, now: now),
+                              phrases[2].id: MemoryScheduler.rate(nil, rating: .easy, now: now)]
+        data.reviews = [phrases[1].id: ReviewState(due: now.addingTimeInterval(60), reviews: 1),
+                        phrases[2].id: ReviewState(due: now, reviews: 3)]
+        XCTAssertEqual(PhraseSort.reviewDate.ordered(phrases, reviews: data.listReviews).map(\.phrase),
+                       ["bring up", "wrap up", "get across", "follow up"])
+        XCTAssertEqual(PhraseSort.unpracticed.ordered(phrases, reviews: data.listReviews).first?.phrase, "follow up")
+    }
+
+    func testEveryMeaningIsShownAsASentence() throws {
+        let phrases = try Catalog.load()
+        for phrase in phrases {
+            for explanation in [phrase.explanation(in: .japanese), phrase.referenceUsage?.explanation(in: .japanese)].compactMap({ $0 }) {
+                XCTAssertTrue(explanation.hasSuffix("。"), "\(phrase.phrase): \(explanation)")
+                XCTAssertFalse(explanation.hasSuffix("。。"), phrase.phrase)
+            }
+            for explanation in [phrase.explanation(in: .easyEnglish), phrase.referenceUsage?.explanation(in: .easyEnglish)].compactMap({ $0 }) {
+                XCTAssertTrue(explanation.last.map { ".?!".contains($0) } == true, "\(phrase.phrase): \(explanation)")
+                XCTAssertEqual(explanation.prefix(1), explanation.prefix(1).uppercased()[...], phrase.phrase)
+            }
+        }
+        // The supplied collection keeps its own wording in the data; only what is shown changes.
+        let supplied = try XCTUnwrap(phrases.first { $0.id == "collection-zoom-in" })
+        XCTAssertEqual(supplied.japanese, "拡大する")
+        XCTAssertEqual(supplied.explanation(in: .japanese), "拡大する。")
+        XCTAssertEqual(supplied.explanation(in: .easyEnglish), "To focus more closely.")
     }
 
     func testGroupSortingKeepsMembershipAndUsesEarliestReview() throws {

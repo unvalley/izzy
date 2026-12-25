@@ -21,7 +21,7 @@ Despite its filename, this file contains **601 rows**, including all 374 rows fr
 | Verb families | 310 |
 | Expressions beginning with look | 16 |
 
-Every source row has a mapping in `collection-import.json`. Japanese and English meanings and example sentences are retained. This is a user-supplied collection, not an independent dictionary audit. Some entries contain multiple meanings or are prepositional verbs; the import does not claim that each example demonstrates every listed meaning.
+Every source row has a mapping in `collection-import.json`. Japanese and English meanings and example sentences are retained. The meanings came as bare labels, so `explanation(in:)` adds the capital and the final stop the other lessons have when it shows them. This is a user-supplied collection, not an independent dictionary audit. Some entries contain multiple meanings or are prepositional verbs; the import does not claim that each example demonstrates every listed meaning.
 
 ## Identity and normalization
 

@@ -57,7 +57,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "山と海は無料です。すべての背景はIzzy Proで使えます。"
+            "value": "山と海は無料です。すべての背景はIzzy Proで使えます。"
           }
         }
       }
@@ -67,7 +67,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "New YorkとSF Proは無料です。すべてのフォントはIzzy Proで使えます。"
+            "value": "New YorkとSF Proは無料です。すべてのフォントはIzzy Proで使えます。"
           }
         }
       }
@@ -95,18 +95,48 @@
     "%lld phrases · %lld questions": {
       "localizations": {
         "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%1$lld phrase · %2$lld questions"
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@phrases@ · %#@questions@"
+          },
+          "substitutions": {
+            "phrases": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg phrase"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg phrases"
+                    }
+                  }
                 }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%1$lld phrases · %2$lld questions"
+              }
+            },
+            "questions": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg question"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg questions"
+                    }
+                  }
                 }
               }
             }
@@ -335,6 +365,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "今日の学習は完了"
+          }
+        }
+      }
+    },
+    "Phrase %lld of %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld個中%1$lld個目の表現"
+          }
+        }
+      }
+    },
+    "Current expression": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示中の表現"
+          }
+        }
+      }
+    },
+    "expressions": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表現"
           }
         }
       }
@@ -1116,6 +1179,64 @@
         }
       }
     },
+    "The free plan keeps up to %lld saved phrases": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The free plan keeps up to %lld saved phrase"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The free plan keeps up to %lld saved phrases"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無料プランの保存は%lld件まで"
+          }
+        }
+      }
+    },
+    "Remove one to save this, or save as many as you like with Izzy Pro.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほかの保存を1つ外すと、この表現を保存できます。Izzy Proなら、件数の制限はありません。"
+          }
+        }
+      }
+    },
+    "See Izzy Pro": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Izzy Proを見る"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閉じる"
+          }
+        }
+      }
+    },
     "The free plan keeps up to %lld notes. See Izzy Pro": {
       "localizations": {
         "en": {
@@ -1139,7 +1260,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "無料版のメモは%lld件までです。Izzy Proを見る"
+            "value": "無料版のメモは%lld件までです。Izzy Proを見る"
           }
         }
       }
@@ -3388,6 +3509,17 @@
         }
       }
     },
+    "Purchased on %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@に購入"
+          }
+        }
+      }
+    },
     "Purchased": {
       "extractionState": "manual",
       "localizations": {
@@ -3493,17 +3625,6 @@
         }
       }
     },
-    "Retelling gives you another chance to find language for a familiar message. The 60/45/30-second practice adapts the idea of 4/3/2 speaking tasks; the shorter version has not been independently validated.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同じ内容を話し直すと、伝えたいことに合う言葉をもう一度探せます。60秒・45秒・30秒の練習は、4分・3分・2分で話す練習をもとにしています。この短縮版そのものの効果は、独立した研究では検証されていません。"
-          }
-        }
-      }
-    },
     "Retrieve before you reveal": {
       "extractionState": "manual",
       "localizations": {
@@ -3548,6 +3669,72 @@
         }
       }
     },
+    "On Home, recall the meaning before you open it, then rate how well you remembered. Again brings a phrase back in 10 minutes; Hard, Good and Easy space it farther apart. Each button shows the next interval. Choose 1–50 new phrases a day in Daily learning. Due reviews come first and are counted separately.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ホームで、意味を開く前に思い出し、どのくらい覚えていたかを選びます。「もう一度」を選ぶと、10分後にまた出てきます。「難しい」「できた」「簡単」の順に次の復習までの間隔が長くなり、その間隔はそれぞれのボタンに表示されます。新しく学ぶ表現は、1日1〜50個から選べます。復習は先に出てきて、新しい表現とは別に数えます。"
+          }
+        }
+      }
+    },
+    "The phrase collection couldn't be loaded. Please reinstall the app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレーズ集を読み込めませんでした。アプリを入れ直してください。"
+          }
+        }
+      }
+    },
+    "Your saved progress couldn't be read. It has been preserved. New progress won't be saved until the file is recovered.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存した学習記録を読み込めませんでした。記録はそのまま残してあります。元に戻るまで、新しい学習は保存されません。"
+          }
+        }
+      }
+    },
+    "Your latest changes couldn't be saved. Free some storage and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最新の変更を保存できませんでした。空き容量を増やして、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "Review date": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "復習日順"
+          }
+        }
+      }
+    },
+    "Unpracticed first": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未学習を先に"
+          }
+        }
+      }
+    },
     "Review the meaning": {
       "extractionState": "manual",
       "localizations": {
@@ -3581,6 +3768,28 @@
         }
       }
     },
+    "Save phrase": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレーズを保存"
+          }
+        }
+      }
+    },
+    "Save featured phrase": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示中のフレーズを保存"
+          }
+        }
+      }
+    },
     "Saved": {
       "extractionState": "manual",
       "localizations": {
@@ -3594,17 +3803,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存済み"
-          }
-        }
-      }
-    },
-    "Say the same thing again": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同じ内容をもう一度話す"
           }
         }
       }
@@ -3872,24 +4070,24 @@
         }
       }
     },
-    "This is guided solo practice, not a live conversation partner or an automatic pronunciation assessment. Try one phrase in a real conversation, and notice how the other person responds.": {
+    "This is guided solo practice. Try one phrase in a real conversation, and notice how the other person responds.": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このアプリは、一人で練習するためのガイドです。相手と会話したり、発音を自動評価したりする機能はありません。覚えた表現を実際の会話でひとつ使い、相手の反応にも目を向けてみてください。"
+            "value": "このアプリは、一人で練習するためのガイドです。覚えた表現を実際の会話でひとつ使い、相手の反応にも目を向けてみてください。"
           }
         }
       }
     },
-    "To restore Izzy Pro, use Restore purchases in Settings or on the purchase screen with the Apple Account used for the original purchase. Restoring purchases does not transfer learning history.": {
+    "To restore Izzy Pro, open Izzy Pro in Settings and scroll down to Restore purchases. Use the Apple Account that made the purchase. Restoring purchases does not transfer learning history.": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Izzy Proを復元するには、購入時と同じApple Accountを使い、設定または購入画面の「購入を復元」を押してください。購入を復元しても、学習履歴は移行されません。"
+            "value": "Izzy Proを復元するには、設定の「Izzy Pro」を開き、下までスクロールして「購入を復元」を押してください。購入時と同じApple Accountを使います。購入を復元しても、学習履歴は移行されません。"
           }
         }
       }
@@ -4077,6 +4275,28 @@
         }
       }
     },
+    "Unsave phrase": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレーズの保存を解除"
+          }
+        }
+      }
+    },
+    "Unsave featured phrase": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示中のフレーズの保存を解除"
+          }
+        }
+      }
+    },
     "Upper intermediate": {
       "extractionState": "manual",
       "localizations": {
@@ -4256,7 +4476,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Izzy Proで、すべてのレベルを最後まで学べます。"
+            "value": "Izzy Proで、すべてのレベルを最後まで学べます。"
           }
         }
       }
@@ -4418,7 +4638,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ほか%lld個はIzzy Proで"
+            "value" : "ほか%lld個はIzzy Proで"
           }
         }
       }
@@ -4447,7 +4667,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Izzy Proなら「%2$@」の表現があと%1$lld個"
+            "value" : "Izzy Proなら「%2$@」の表現があと%1$lld個"
           }
         }
       }
@@ -4499,6 +4719,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Proの表現%lld個の復習が待っています。"
+          }
+        }
+      }
+    },
+    "One more card?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう1枚、めくってみる？"
+          }
+        }
+      }
+    },
+    "%@+ more like this with Izzy Pro." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Izzy Proには、こんな表現が%@以上。"
+          }
+        }
+      }
+    },
+    "Next with Pro" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proで次に学ぶ表現"
           }
         }
       }
@@ -4634,35 +4886,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "今はしない"
-          }
-        }
-      }
-    },
-    "Every expression in Izzy Pro, free for %lld days." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Every expression in Izzy Pro, free for %lld day."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Every expression in Izzy Pro, free for %lld days."
-                }
-              }
-            }
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Izzy Proのすべての表現を、%lld日間無料で。"
           }
         }
       }

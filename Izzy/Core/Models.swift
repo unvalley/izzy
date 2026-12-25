@@ -66,7 +66,7 @@ struct Phrase: Codable, Identifiable, Hashable, Sendable {
     }
     var baseVerb: String { phrase.split(separator: " ").first.map(String.init)?.lowercased() ?? "" }
     func explanation(in language: MeaningLanguage) -> String {
-        language == .japanese ? japanese : easyEnglish
+        (language == .japanese ? japanese : easyEnglish).asMeaning(in: language)
     }
     /// The usage pattern as shown: a frame is a fragment to reuse, not a sentence, so it starts lowercase
     /// ("something is a dime a dozen") unless it starts with "I" or with the phrase's own capital.
@@ -88,12 +88,91 @@ struct Phrase: Codable, Identifiable, Hashable, Sendable {
         guard language == .easyEnglish, let gloss, !gloss.isEmpty else { return nil }
         return gloss
     }
-    func matches(_ query: String) -> Bool {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        var terms = [phrase, meaning, easyEnglish, japanese, scene] + (aliases ?? [])
-            + (referenceUsage.map { [$0.japanese, $0.easyEnglish, $0.example] } ?? [])
-        if let gloss { terms.append(gloss) }
-        return query.isEmpty || terms.contains { $0.localizedCaseInsensitiveContains(query) }
+    func matches(_ query: String) -> Bool { PhraseSearch(query).matches(self) }
+}
+
+/// What was typed into the search field, compared with every expression in the catalog.
+struct PhraseSearch {
+    private let text: String
+    /// The letters and digits alone, for finding an expression however it was typed: a Japanese keyboard takes the
+    /// space for conversion and can type full-width letters, and an iPhone curls the apostrophe.
+    private let spelling: [UInt8]
+
+    init(_ query: String) {
+        text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let plain = text.folding(options: .widthInsensitive, locale: nil)
+        // Expressions are written in English letters; a search with any others is for a meaning.
+        spelling = plain.contains { $0.isLetter && !$0.isASCII } ? [] : plain.utf8.compactMap(Self.letter)
+    }
+
+    func matches(_ phrase: Phrase) -> Bool {
+        if text.isEmpty { return true }
+        var terms = [phrase.phrase, phrase.meaning, phrase.easyEnglish, phrase.japanese, phrase.scene] + (phrase.aliases ?? [])
+            + (phrase.referenceUsage.map { [$0.japanese, $0.easyEnglish, $0.example] } ?? [])
+        if let gloss = phrase.gloss { terms.append(gloss) }
+        return terms.contains { $0.localizedCaseInsensitiveContains(text) }
+            || isSpelled(in: phrase.phrase) || phrase.aliases?.contains { isSpelled(in: $0) } == true
+    }
+
+    /// How directly the search names an expression: 0 when it begins with what was typed, 1 when it holds it, 2 when
+    /// only its meaning or an example does.
+    func distance(to phrase: Phrase) -> Int {
+        let names = [phrase.phrase] + (phrase.aliases ?? [])
+        if names.contains(where: { isSpelled(in: $0, fromStart: true) }) { return 0 }
+        return names.contains { $0.localizedCaseInsensitiveContains(text) || isSpelled(in: $0) } ? 1 : 2
+    }
+
+    /// The nearest results first, so "look" leads with look after and not with at face value, whose meaning says
+    /// "looking". Results that are equally near keep the order they came in.
+    func nearestFirst<Result>(_ results: [Result], distance: (Result) -> Int) -> [Result] {
+        guard !text.isEmpty else { return results }
+        let measured = results.map { (result: $0, distance: distance($0)) }
+        return (0...2).flatMap { near in measured.filter { $0.distance == near }.map(\.result) }
+    }
+
+    /// Reads on from the start of a word, so "fleshout" finds flesh out while "so" does not find pass out.
+    private func isSpelled(in expression: String, fromStart: Bool = false) -> Bool {
+        guard !spelling.isEmpty else { return false }
+        var expression = expression
+        return expression.withUTF8 { text in
+            var word = 0
+            while word < text.count {
+                var read = 0, next = word
+                while next < text.count {
+                    if let letter = Self.letter(text[next]) {
+                        guard letter == spelling[read] else { break }
+                        read += 1
+                        if read == spelling.count { return true }
+                    }
+                    next += 1
+                }
+                if fromStart { return false }
+                while word < text.count, text[word] != UInt8(ascii: " ") { word += 1 }
+                word += 1
+            }
+            return false
+        }
+    }
+
+    /// An English letter in lowercase or a digit; nil for a space, a hyphen, an apostrophe and anything else.
+    private static func letter(_ byte: UInt8) -> UInt8? {
+        switch byte {
+        case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "0")...UInt8(ascii: "9"): byte
+        case UInt8(ascii: "A")...UInt8(ascii: "Z"): byte | 0x20
+        default: nil
+        }
+    }
+}
+
+private extension String {
+    /// A meaning as it is shown, a sentence. The supplied collection's came as bare labels ("to make sense"),
+    /// which stand out in a list where every other meaning has its capital and its final stop.
+    func asMeaning(in language: MeaningLanguage) -> String {
+        guard let last else { return self }
+        switch language {
+        case .japanese: return "。？！".contains(last) ? self : self + "。"
+        case .easyEnglish: return prefix(1).uppercased() + dropFirst() + (".?!".contains(last) ? "" : ".")
+        }
     }
 }
 
@@ -102,7 +181,7 @@ struct PhraseUsage: Codable, Hashable, Sendable {
     let easyEnglish: String
     let example: String
     func explanation(in language: MeaningLanguage) -> String {
-        language == .japanese ? japanese : easyEnglish
+        (language == .japanese ? japanese : easyEnglish).asMeaning(in: language)
     }
 }
 
@@ -400,6 +479,10 @@ struct LearningData: Codable, Sendable {
     var speechVoiceID: String?
     var listeningPreferences: ListeningPreferences?
     var sortOrder: PhraseSort { phraseSort ?? .alphabetical }
+    /// What the phrase lists sort by: the reviews Home schedules, and speaking practice for a phrase met only there.
+    var listReviews: [String: ReviewState] {
+        reviews.merging((memoryReviews ?? [:]).mapValues { ReviewState(due: $0.due, reviews: 1) }) { _, meaning in meaning }
+    }
     // Keep the original stored key so existing preferences and progress decode unchanged.
     var meaningLanguage: MeaningLanguage {
         get { japaneseHints ? .japanese : .easyEnglish }

@@ -37,7 +37,13 @@ assert privacy['NSPrivacyCollectedDataTypes']==[{
  'NSPrivacyCollectedDataTypeTracking': False,
 }], 'Shipped privacy manifest does not match the declared App Privacy answer.'
 assert privacy['NSPrivacyTrackingDomains']==[]
-assert privacy['NSPrivacyAccessedAPITypes']==[]
+assert privacy['NSPrivacyAccessedAPITypes']==[{
+ 'NSPrivacyAccessedAPIType': 'NSPrivacyAccessedAPICategoryUserDefaults',
+ 'NSPrivacyAccessedAPITypeReasons': ['CA92.1'],
+}], 'Shipped privacy manifest does not declare the required-reason API the app uses.'
+for extension in sorted((app/'PlugIns').glob('*.appex')):
+ imported=subprocess.check_output(['xcrun','nm','-u',str(extension/extension.stem)],text=True)
+ assert (extension/'PrivacyInfo.xcprivacy').exists() or 'NSUserDefaults' not in imported, f'{extension.name} uses UserDefaults without declaring it.'
 expected_catalog=json.loads(Path(__file__).resolve().parents[1].joinpath('Izzy/Resources/phrases.json').read_bytes())
 assert json.loads((app/'phrases.json').read_bytes())==expected_catalog, 'Archive catalog differs from reviewed source.'
 assert not list(app.rglob('*.storekit')), 'Test purchase config must not ship.'

@@ -5,6 +5,10 @@ with a zero-spacing LazyHStack, fixed page size, paging targets, and bound scrol
 position did not materially improve the measured swipe. The experiment was
 reverted. This task adds native measurement coverage, not a claimed swipe fix.
 
+The numbers below are for 614 phrases. For the whole collection, and for what the
+pager built that it did not need to, see
+[the later measurement](PERFORMANCE.md#the-whole-collection-in-the-pagers-2026-12-25).
+
 ## Actual UI measurement
 
 Environment: Apple M3 Mac, macOS 26.6.2, Xcode 26.5; iPhone 17 Pro Simulator

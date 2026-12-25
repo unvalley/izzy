@@ -124,11 +124,13 @@ enum MemoryScheduler {
         return state.introduced <= now && calendar.isDate(state.introduced, inSameDayAs: now)
     }
 
-    static func intervalLabel(until due: Date, now: Date) -> String {
+    /// The time to the next review in its largest unit, rounded up: "10m" or "4d" on a button, "10 minutes" or
+    /// "4 days" read aloud, and 10分 or 4日 for both in Japanese.
+    static func intervalLabel(until due: Date, now: Date, spoken: Bool = false, locale: Locale = .autoupdatingCurrent) -> String {
         let seconds = max(0, due.timeIntervalSince(now))
-        if seconds < 3_600 { return "\(max(1, Int(ceil(seconds / 60))))m" }
-        if seconds < 86_400 { return "\(Int(ceil(seconds / 3_600)))h" }
-        return "\(Int(ceil(seconds / 86_400)))d"
+        let (unit, length): (Duration.UnitsFormatStyle.Unit, Double) = seconds < 3_600 ? (.minutes, 60) : seconds < 86_400 ? (.hours, 3_600) : (.days, 86_400)
+        return Duration.seconds(max(1, ceil(seconds / length)) * length)
+            .formatted(.units(allowed: [unit], width: spoken ? .wide : .narrow).locale(locale))
     }
 
     static func queue(phrases: [Phrase], states: [String: MemoryReview], focus: String,

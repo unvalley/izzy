@@ -33,7 +33,7 @@ struct SupportView: View {
                 Text("If no email app is set up, copy the address and contact us from your preferred service. Include the app version and what happened; please do not send passwords or payment details.")
             }
             Section("Purchases") {
-                Text("To restore Izzy Pro, use Restore purchases in Settings or on the purchase screen with the Apple Account used for the original purchase. Restoring purchases does not transfer learning history.")
+                Text("To restore Izzy Pro, open Izzy Pro in Settings and scroll down to Restore purchases. Use the Apple Account that made the purchase. Restoring purchases does not transfer learning history.")
                 Text("If the price is unavailable, check your connection and use Reload price on the purchase screen. The free collection remains available.")
             }
             Section("Your data") {

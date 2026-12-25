@@ -8,9 +8,9 @@ import XCTest
         app = XCUIApplication()
         app.launchArguments = ["--ui-tests", "--reset-ui-tests"] + arguments
         app.launch()
-        if !arguments.contains("--choose-daily-goal") {
-            XCTAssertTrue(app.buttons["todayLearningMode"].waitForExistence(timeout: 10))
-        }
+        // The first goal is asked for a moment after Home appears.
+        let ready = arguments.contains("--choose-daily-goal") ? "dailyGoal-5" : "todayLearningMode"
+        XCTAssertTrue(app.buttons[ready].waitForExistence(timeout: 10))
     }
 
     private func capture(_ name: String) {

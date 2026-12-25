@@ -42,14 +42,7 @@ struct TodayBackgroundSettingsView: View {
                                          isSelected: choice == selected, isLocked: locked, aspect: 3.0 / 4.0) {
                         if locked { purchase = true } else { store.configure(background: choice) }
                     } canvas: {
-                        if let color = choice.color {
-                            color
-                        } else if let imageName = choice.imageName {
-                            GeometryReader { geometry in
-                                Image(imageName).resizable().scaledToFill()
-                                    .frame(width: geometry.size.width, height: geometry.size.height).clipped()
-                            }
-                        }
+                        LandscapeThumbnail(background: choice, side: 720)
                     }
                 }
             }
@@ -165,7 +158,8 @@ private struct AppearanceChoiceTile<Canvas: View>: View {
             .accessibilityLabel(Text(LocalizedStringKey(title)))
             .accessibilityValue(isLocked ? Text("Izzy Pro") : Text(verbatim: ""))
             .accessibilityIdentifier(identifier)
-            .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+            // The element above replaces the button's own, trait included.
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 

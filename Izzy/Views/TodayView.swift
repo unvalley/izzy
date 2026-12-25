@@ -14,6 +14,10 @@ struct TodayView: View {
     @Environment(PurchaseStore.self) private var purchases
     @Environment(LearningStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var width
+    /// Half a sheet is enough to start with on iPhone. An iPad shows a sheet as a card, and half of one cuts the
+    /// month in Stats after two weeks, so there a sheet opens whole.
+    private var sheetHeights: Set<PresentationDetent> { width == .regular ? [.large] : [.medium, .large] }
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     private var reduceMotion: Bool { MotionPreference.reduce(systemReduceMotion) }
     @Environment(ReviewReminderCenter.self) private var reminders
@@ -27,12 +31,12 @@ struct TodayView: View {
     @State private var stats = false
     @State private var reviewingToday = false
     @State private var answerRequest: AnswerRequest?
-    @State private var proFromCompletion = false
-    /// Which completion card opened Pro, for the funnel.
-    @State private var proSource = "freeComplete"
-    /// When the completion's reminder or trial card was last put off (seconds since 1970; 0 = never).
+    @Environment(ProPresenter.self) private var pro
+    /// When the completion's reminder or extra card was last put off, and when the extra card was last
+    /// turned over (seconds since 1970; 0 = never).
     @AppStorage(CompletionNextStep.reminderSnoozedKey) private var reminderSnoozed: Double = 0
-    @AppStorage(CompletionNextStep.trialSnoozedKey) private var trialSnoozed: Double = 0
+    @AppStorage(CompletionNextStep.extraCardSnoozedKey) private var extraCardSnoozed: Double = 0
+    @AppStorage(CompletionNextStep.extraCardTurnedKey) private var extraCardTurned: Double = 0
     /// The completion card, drawn once when the day is complete and redrawn if its contents change.
     @State private var completionCard: Image?
     private enum Mode: String, CaseIterable {
@@ -85,13 +89,13 @@ struct TodayView: View {
                 NavigationStack {
                     ProgressViewScreen()
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { stats = false }.accessibilityIdentifier("closeStats") } }
-                }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+                }.presentsPro().presentationDetents(sheetHeights).presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $reviewingToday) {
                 NavigationStack {
                     PracticeDayView(day: now)
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { reviewingToday = false } } }
-                }.presentationDetents([.large]).presentationDragIndicator(.visible)
+                }.presentsPro().presentationDetents([.large]).presentationDragIndicator(.visible)
             }
             .sheet(item: $answerRequest) { request in
                 if let phrase = d.browsing.first(where: { $0.id == request.id }) {
@@ -104,10 +108,9 @@ struct TodayView: View {
                 TodayPhrasesView(now: now, tab: d.learning.contains { $0.id == learningID } && d.isReview(learningID) ? .review : .new) { phrase in
                     newPhrasesShown = false
                     learningID = phrase.id
-                }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+                }.presentationDetents(sheetHeights).presentationDragIndicator(.visible)
             }
             .fullScreenCover(item: $session) { SpeakingSessionView(phrases: $0.phrases, primedIDs: previewedIDs) }
-            .sheet(isPresented: $proFromCompletion) { PurchaseView(from: proSource) }
             .onAppear {
                 now = .now
                 reconcileSelection()
@@ -171,7 +174,8 @@ struct TodayView: View {
     }
 
     private func pageContent(_ d: HomeDerivation) -> some View {
-        VStack(spacing: 0) {
+        let siblings = PhraseSiblings(d.browsing)
+        return VStack(spacing: 0) {
             HStack(spacing: Spacing.sm) {
                 let streak = store.streak(now: now)
                 Button { stats = true } label: {
@@ -196,7 +200,7 @@ struct TodayView: View {
                 completion(d)
             } else if typeSize.isAccessibilitySize {
                 if let phrase = d.browsing.first(where: { $0.id == selectedID }) {
-                    FeaturedPhraseView(phrase: phrase, voice: voice, isSelected: true, scrolls: false, siblings: d.browsing, zoom: phraseZoom) { openAnswer(phrase) }
+                    FeaturedPhraseView(phrase: phrase, voice: voice, isSelected: true, scrolls: false, siblings: siblings, zoom: phraseZoom) { openAnswer(phrase) }
                         .id(phrase.id)
                 } else if selectedID == lockID {
                     ProLockView(place: "home")
@@ -206,7 +210,9 @@ struct TodayView: View {
             } else {
                 TabView(selection: selection) {
                     ForEach(d.browsing) { phrase in
-                        FeaturedPhraseView(phrase: phrase, voice: voice, isSelected: selectedID == phrase.id, siblings: d.browsing, zoom: phraseZoom) { openAnswer(phrase) }.tag(phrase.id)
+                        PagerPage {
+                            FeaturedPhraseView(phrase: phrase, voice: voice, isSelected: selectedID == phrase.id, siblings: siblings, zoom: phraseZoom) { openAnswer(phrase) }
+                        }.tag(phrase.id)
                     }
                     if d.showsLock { ProLockView(place: "explore").tag(lockID) }
                     // Answered cards stay in the deck; the completion follows the last one.
@@ -221,27 +227,42 @@ struct TodayView: View {
 
     /// Same completion as the review screen: mark, serif title, next step. A rare moment, so it enters in steps.
     private func completion(_ d: HomeDerivation) -> some View {
-        // A next-step card can make the completion taller than a small iPhone's page; it scrolls only then.
-        ViewThatFits(in: .vertical) {
-            completionContent(d)
-            ScrollView { completionContent(d) }.scrollIndicators(.hidden)
+        Group {
+            if typeSize.isAccessibilitySize {
+                completionContent(d) // the whole page scrolls at these sizes
+            } else {
+                // A next-step card can make the completion taller than a small iPhone's page; it scrolls only
+                // then. One scroll view at every height, so the extra card turns over where it lies.
+                GeometryReader { geometry in
+                    // A small iPhone gives the next step the mark's room and part of the margins, so its button
+                    // stays on the page and clear of the fade at the end of it.
+                    let isShort = geometry.size.height <= 480
+                    ScrollView { completionContent(d, isShort: isShort).frame(minHeight: geometry.size.height) }
+                        .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize)
+                        .softScrollEdges(isShort ? Spacing.xs : Spacing.md)
+                }
+            }
         }.task(id: "\(d.learning.map(\.id))\(store.streak(now: now).current)") {
             completionCard = renderCompletionCard(d.learning, streak: store.streak(now: now).current)
         }
     }
 
-    private func completionContent(_ d: HomeDerivation) -> some View {
+    private func completionContent(_ d: HomeDerivation, isShort: Bool = false) -> some View {
         let streak = store.streak(now: now).current
+        let offer = purchases.hasFullAccess ? nil
+            : ProOffer(phrases: store.phrases, memory: store.data.memoryReviews ?? [:], kind: store.data.homeKindFilter,
+                       levels: store.data.homeLevelFilter, focus: store.data.focus)
+        let step = nextStep(d, offer: offer)
         return VStack(spacing: Spacing.md) {
-            CompletionMark()
+            if step == nil { CompletionMark() } else if !isShort { CompletionMark(size: 56) }
             Text("All done!").font(Typography.phraseRow).staggeredEntrance(1)
             if let nextDue = d.visible.compactMap({ store.data.memoryReviews?[$0.id]?.due }).min(), nextDue > now {
                 Text("Next review: \(nextDue.formatted(.dateTime.month(.abbreviated).day().hour().minute()))")
-                    .font(.subheadline.monospacedDigit()).foregroundStyle(Palette.secondary)
+                    .font(.subheadline.monospacedDigit()).foregroundStyle(Palette.secondaryOnPhoto)
                     .accessibilityIdentifier("nextMemoryReview")
                     .staggeredEntrance(2)
             }
-            nextStep(d).staggeredEntrance(3)
+            nextStepCard(step, offer: offer).staggeredEntrance(3)
             // The share sheet lists X, Threads, Instagram and LINE when they are installed; each takes the card.
             if let card = completionCard {
                 ShareLink(item: card, message: Text(completionShareMessage(streak: streak)),
@@ -256,30 +277,32 @@ struct TodayView: View {
                 .font(Typography.control).frame(minHeight: 44).buttonStyle(PressStyle())
                 .accessibilityIdentifier("reviewTodayAfterLearning")
                 .staggeredEntrance(4)
-        }.multilineTextAlignment(.center).padding(Spacing.xl)
+        }.multilineTextAlignment(.center)
+            .padding(.horizontal, Spacing.xl).padding(.vertical, step != nil && isShort ? Spacing.md : Spacing.xl)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// The one card the completion offers beyond tomorrow's reviews; `CompletionNextStep` decides which.
-    @ViewBuilder private func nextStep(_ d: HomeDerivation) -> some View {
-        let offer = purchases.hasFullAccess ? nil
-            : ProOffer(phrases: store.phrases, memory: store.data.memoryReviews ?? [:], kind: store.data.homeKindFilter,
-                       levels: store.data.homeLevelFilter, focus: store.data.focus)
+    /// The one thing the completion offers beyond tomorrow's reviews; `CompletionNextStep` decides which.
+    private func nextStep(_ d: HomeDerivation, offer: ProOffer?) -> CompletionNextStep? {
         let arguments = ProcessInfo.processInfo.arguments
-        // UI tests meet the reminder and trial cards only when they ask for them.
+        // UI tests meet the reminder and extra cards only when they ask for them.
         let asks = !arguments.contains("--ui-tests") || arguments.contains("--completion-steps")
         let state = CompletionNextStep.State(
             hasFullAccess: purchases.hasFullAccess, freePlanFinished: d.freePlanFinished, pausedProReviews: offer?.paused ?? 0,
             remindersOn: !asks || store.data.reminderPreferences.enabled,
             notificationsDenied: reminders.authorization == .denied,
             reminderSnoozed: reminderSnoozed > 0 ? Date(timeIntervalSince1970: reminderSnoozed) : nil,
-            trialOffered: asks && purchases.canStartTrial,
-            trialSnoozed: trialSnoozed > 0 ? Date(timeIntervalSince1970: trialSnoozed) : nil)
-        switch CompletionNextStep.choose(state, now: now) {
+            hasExtraCard: asks && offer?.cards.isEmpty == false,
+            extraCardSnoozed: extraCardSnoozed > 0 ? Date(timeIntervalSince1970: extraCardSnoozed) : nil)
+        return CompletionNextStep.choose(state, now: now)
+    }
+
+    @ViewBuilder private func nextStepCard(_ step: CompletionNextStep?, offer: ProOffer?) -> some View {
+        switch step {
         case .freePlanFinished?: if let offer { proNextStep(offer, finished: true) }
         case .proReviewsWaiting?: if let offer { proNextStep(offer, finished: false) }
         case .reminder?: reminderStep
-        case .trial?: trialStep(offer)
+        case .extraCard?: if let phrase = offer?.extraCard(on: now) { extraCardStep(phrase) }
         case nil: EmptyView()
         }
     }
@@ -310,27 +333,32 @@ struct TodayView: View {
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.large))
     }
 
-    /// In the first days, while a learner is still deciding whether Izzy is for them: the free trial,
-    /// with the Pro expressions it would bring next. The purchase screen states its terms before it starts.
-    private func trialStep(_ offer: ProOffer?) -> some View {
-        VStack(spacing: Spacing.sm) {
-            Text("Every expression in Izzy Pro, free for \(AccessPolicy.trialDays) days.")
-                .font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-            if let next = offer?.next, !next.isEmpty {
-                Text("Next with Pro: \(next.map(\.phrase).joined(separator: " · "))")
-                    .font(.subheadline).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+    /// A finished day ends with one card more, face down: a Pro expression at the learner's level to turn over
+    /// and hear. It is a sample, so it joins no review queue. The way to the rest comes only after the card has
+    /// been seen, and the card stays face up for the day.
+    private func extraCardStep(_ phrase: Phrase) -> some View {
+        let turned = extraCardTurned > 0 && Calendar.current.isDate(Date(timeIntervalSince1970: extraCardTurned), inSameDayAs: now)
+        return VStack(spacing: Spacing.md) {
+            ExtraCard(phrase: phrase, picture: .extraCardBack(on: now), typeface: store.data.typeface(fullAccess: purchases.hasFullAccess),
+                      voice: voice, turned: turned) { extraCardTurned = Date.now.timeIntervalSince1970 }
+            if turned {
+                VStack(spacing: Spacing.sm) {
+                    Text("\(CatalogFacts.openEnded(store.phrases.count).formatted())+ more like this with Izzy Pro.")
+                        .font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                    PrimaryButton(title: purchases.canStartTrial ? String(localized: "Try Izzy Pro free for \(AccessPolicy.trialDays) days")
+                                                                 : String(localized: "Continue with Izzy Pro")) {
+                        voice.stopPlayback()
+                        pro.open(from: "extraCard")
+                    }.accessibilityIdentifier("extraCardPro")
+                    Button("Not now") { voice.stopPlayback(); extraCardSnoozed = Date.now.timeIntervalSince1970 }
+                        .font(Typography.control).frame(minHeight: 44).buttonStyle(PressStyle())
+                        .accessibilityIdentifier("extraCardLater")
+                }.transition(.opacity)
             }
-            PrimaryButton(title: String(localized: "Try Izzy Pro free for \(AccessPolicy.trialDays) days")) {
-                voice.stopPlayback()
-                proSource = "completionTrial"
-                proFromCompletion = true
-            }.accessibilityIdentifier("completionTrial")
-            Button("Not now") { trialSnoozed = Date.now.timeIntervalSince1970 }
-                .font(Typography.control).frame(minHeight: 44).buttonStyle(PressStyle())
-                .accessibilityIdentifier("completionTrialLater")
-        }.padding(Spacing.lg).frame(maxWidth: 360)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.large))
-            .onAppear { Analytics.shared.record(.proLockShown, ["place": "completionTrial"]) }
+        }.frame(maxWidth: 340)
+            // The turn is stored, not held in state, so it animates by value.
+            .animation(reduceMotion ? Motion.reducedFade : Motion.turn, value: turned)
+            .onAppear { Analytics.shared.record(.proLockShown, ["place": "extraCard"]) }
     }
 
     /// The free plan has nothing new left, or Pro reviews from a trial are waiting: the one moment Home
@@ -343,15 +371,21 @@ struct TodayView: View {
                 else if offer.freeLearned >= offer.freeTotal { Text("You've learned every free expression.") }
                 else { Text("You've learned every free expression in the kinds and levels you chose.") }
             }.font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-            if !offer.next.isEmpty {
-                Text("Next with Pro: \(offer.next.map(\.phrase).joined(separator: " · "))")
-                    .font(.subheadline).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            if let next = offer.next.first {
+                // The pile the purchase screen deals from, with the same card in front.
+                CardPile {
+                    VStack(spacing: Spacing.xxs) {
+                        Text("Next with Pro").font(.caption).foregroundStyle(Palette.secondary)
+                        Text(next.phrase).phraseFont(.title2)
+                    }
+                }.padding(.bottom, Spacing.xs)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Next with Pro: \(offer.next.map(\.phrase).joined(separator: ", "))")
             }
             PrimaryButton(title: purchases.canStartTrial ? String(localized: "Try Izzy Pro free for \(AccessPolicy.trialDays) days")
                                                          : String(localized: "Continue with Izzy Pro")) {
                 voice.stopPlayback()
-                proSource = finished ? "freeComplete" : "proReviewsWaiting"
-                proFromCompletion = true
+                pro.open(from: finished ? "freeComplete" : "proReviewsWaiting")
             }.accessibilityIdentifier("completionPro")
         }.padding(Spacing.lg).frame(maxWidth: 360)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.large))
@@ -467,7 +501,7 @@ struct TodayView: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .accessibilityIdentifier("todayPosition")
                 .accessibilityLabel(selectedID == lockID ? "Izzy Pro" : selectedID == completeID ? String(localized: "Today's learning complete")
-                                    : "Phrase \(d.position + 1) of \(positionTotal(d))")
+                                    : String(localized: "Phrase \(d.position + 1) of \(positionTotal(d))"))
             Button { step(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
                 .disabled(d.position >= d.pageIDs.count - 1).accessibilityLabel("Next phrase")
         }.buttonStyle(PressStyle())
@@ -549,6 +583,11 @@ struct TodayView: View {
         mode = .learning
         learningID = "" // not in the deck, so reconciling picks the first card still to do
         reconcileSelection()
+        let d = derive()
+        if d.remaining.isEmpty, let card = reminders.cardAfterDone, d.visible.contains(where: { $0.id == card }) {
+            exploreID = card
+            mode = .explore
+        }
     }
 
     private func openAnswer(_ phrase: Phrase) {
@@ -618,7 +657,7 @@ private struct FeaturedPhraseView: View {
     let isSelected: Bool
     var scrolls = true
     /// The cards on either side, so Phrase notes can be swiped in the same order.
-    var siblings: [Phrase] = []
+    let siblings: PhraseSiblings
     let zoom: Namespace.ID
     var onInfo: () -> Void
     var body: some View {
@@ -640,10 +679,10 @@ private struct FeaturedPhraseView: View {
                         .accessibilityIdentifier("featuredPhrase")
                         .zoomSource(id: phrase.id, in: zoom)
                 }.buttonStyle(PressStyle()).accessibilityIdentifier("featuredDetails").accessibilityHint("Opens phrase details")
-                PhrasePronunciation(phrase: phrase)
+                PhrasePronunciation(phrase: phrase, color: Palette.secondaryOnPhoto)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.7)
             }
-            PhraseDifficultyButton(phrase: phrase)
+            PhraseDifficultyButton(phrase: phrase, color: Palette.secondaryOnPhoto)
             // Hear it, open the meaning and examples, save it: the three actions for a phrase.
             HStack(spacing: Spacing.lg) {
                 Button { voice.speak(phrase.phrase, voiceIdentifier: store.data.speechVoiceID) } label: { Image(systemName: "speaker.wave.2").frame(width: 48, height: 48) }
@@ -656,7 +695,7 @@ private struct FeaturedPhraseView: View {
             }.font(.title3).buttonStyle(PressStyle())
                 // A light tap as the audio starts; Home shares one voice, so only the card on show answers.
                 .sensoryFeedback(.impact(weight: .light), trigger: voice.isSpeaking) { _, speaking in speaking && isSelected }
-            Text(voice.message ?? " ").font(.caption).foregroundStyle(Palette.secondary)
+            Text(voice.message ?? " ").font(.caption).foregroundStyle(Palette.secondaryOnPhoto)
                 .accessibilityHidden(voice.message == nil)
         }.multilineTextAlignment(.center).padding(.horizontal, Spacing.xl).padding(.vertical, Spacing.lg)
             .frame(maxWidth: .infinity, alignment: .top)

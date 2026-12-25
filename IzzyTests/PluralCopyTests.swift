@@ -20,7 +20,7 @@ final class PluralCopyTests: XCTestCase {
         XCTAssertEqual(try english("Try every phrase free for \(one) days"), "Try every phrase free for 1 day")
         XCTAssertEqual(try english("Try Izzy Pro free for \(one) days"), "Try Izzy Pro free for 1 day")
         XCTAssertEqual(try english("Try every expression free for \(one) days."), "Try every expression free for 1 day.")
-        XCTAssertEqual(try english("Every expression in Izzy Pro, free for \(one) days."), "Every expression in Izzy Pro, free for 1 day.")
+        XCTAssertEqual(try english("\(one) phrases · \(one) questions"), "1 phrase · 1 question")
         XCTAssertEqual(try english("\(one) new phrases per day"), "1 new phrase per day")
         XCTAssertEqual(try english("\(one) more \("look") phrases with Izzy Pro"), "1 more look phrase with Izzy Pro")
         XCTAssertEqual(try english("Reviews for \(one) Pro expressions are waiting."), "Reviews for 1 Pro expression are waiting.")
@@ -29,6 +29,7 @@ final class PluralCopyTests: XCTestCase {
     func testOtherCountsStayPlural() throws {
         let none = 0, many = 16
         XCTAssertEqual(try english("\(none) expressions"), "0 expressions")
+        XCTAssertEqual(try english("\(1) phrases · \(many) questions"), "1 phrase · 16 questions", "each count has its own form")
         XCTAssertEqual(try english("Verb family: \("look"), \(many) phrases"), "Verb family: look, 16 phrases")
         XCTAssertEqual(try english("Try Izzy Pro free for \(AccessPolicy.trialDays) days"), "Try Izzy Pro free for \(AccessPolicy.trialDays) days")
         XCTAssertEqual(try english("\(many) more \("look") phrases with Izzy Pro"), "16 more look phrases with Izzy Pro")

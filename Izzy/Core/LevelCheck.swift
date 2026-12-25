@@ -19,7 +19,7 @@ struct LevelCheck: Sendable {
 
     init(phrases: [Phrase], language: MeaningLanguage, using generator: inout some RandomNumberGenerator) {
         func meaning(_ phrase: Phrase) -> String {
-            language == .japanese ? phrase.japanese : (phrase.lead(in: .easyEnglish) ?? phrase.easyEnglish)
+            phrase.lead(in: language) ?? phrase.explanation(in: language)
         }
         var questions: [Question] = []
         for level in Self.levels {

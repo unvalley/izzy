@@ -3,10 +3,11 @@ import SwiftUI
 struct PhraseDifficultyLabel: View {
     @Environment(LearningStore.self) private var store
     let difficulty: PhraseDifficulty
+    var color: Color = Palette.secondary
 
     var body: some View {
         Text(difficulty.label(for: store.data.difficultyDisplay))
-            .font(.caption).foregroundStyle(Palette.secondary)
+            .font(.caption).foregroundStyle(color)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel("Estimated difficulty: \(difficulty.label(for: store.data.difficultyDisplay))")
     }
@@ -14,14 +15,15 @@ struct PhraseDifficultyLabel: View {
 
 struct PhraseDifficultyButton: View {
     let phrase: Phrase
+    var color: Color = Palette.secondary
     @State private var showsGuide = false
 
     var body: some View {
         if let difficulty = phrase.difficulty {
             Button { showsGuide = true } label: {
                 HStack(spacing: Spacing.xs) {
-                    PhraseDifficultyLabel(difficulty: difficulty)
-                    Image(systemName: "info.circle").font(.caption).foregroundStyle(Palette.secondary)
+                    PhraseDifficultyLabel(difficulty: difficulty, color: color)
+                    Image(systemName: "info.circle").font(.caption).foregroundStyle(color)
                 }.frame(minHeight: 44)
             }.buttonStyle(PressStyle())
                 .accessibilityIdentifier("phraseDifficulty")
@@ -76,9 +78,7 @@ struct DifficultyGuideView: View {
                             Text(verbatim: level.rawValue).font(Typography.section.monospacedDigit())
                             Text(LocalizedStringKey(level.title)).font(.subheadline)
                         }
-                        Text(verbatim: level.examReferences)
-                            .font(.caption.monospacedDigit()).foregroundStyle(Palette.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        ExamReferences(text: level.examReferences)
                     }.padding(.vertical, Spacing.xxs)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("difficultyLevel-\(level.rawValue)")
@@ -155,6 +155,23 @@ struct LevelSettingsView: View {
     }
 }
 
+/// The exam scores near a level. A line breaks between exams, not after an exam's name or inside its score.
+private struct ExamReferences: View {
+    let text: String
+    private var unbroken: String {
+        text.components(separatedBy: " · ")
+            .map { $0.replacing(" ", with: "\u{A0}").replacing("–", with: "–\u{2060}") }
+            .joined(separator: " · ")
+    }
+
+    var body: some View {
+        Text(verbatim: unbroken)
+            .font(.caption.monospacedDigit()).foregroundStyle(Palette.secondary)
+            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(Text(verbatim: text))
+    }
+}
+
 /// One choice in the level picker: the level and its exam references on the left, how much of it has been
 /// met on the right, and a thin track under both. A level the plan has nothing in shows a lock and its size.
 private struct LevelChoiceRow: View {
@@ -184,10 +201,7 @@ private struct LevelChoiceRow: View {
                         .font(.body).foregroundStyle(isSelected ? accent.mark : Palette.secondary)
                         .accessibilityHidden(true)
                 }
-                if let references, !references.isEmpty {
-                    Text(verbatim: references).font(.caption.monospacedDigit()).foregroundStyle(Palette.secondary)
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                }
+                if let references, !references.isEmpty { ExamReferences(text: references) }
                 if !locked {
                     ProgressView(value: Double(learned), total: Double(available)).tint(accent.mark)
                         .accessibilityHidden(true)
@@ -199,7 +213,7 @@ private struct LevelChoiceRow: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(code.map { Text(verbatim: $0) + Text(verbatim: ", ") + Text(title) } ?? Text(title))
             .accessibilityValue(locked ? Text(verbatim: "Izzy Pro") : Text("\(learned) of \(available) learned"))
-            .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
