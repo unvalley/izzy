@@ -67,5 +67,5 @@ home-screen widgets ahead of this rename.
   names `Verve Store iPad 13`, which is what those captures were taken on; they
   show the old record's product and have to be recaptured for `6814155678`
   anyway.
-- **Repository.** The GitHub remote is still `unvalley/vow`; documentation
-  already refers to `unvalley/izzy`.
+- **Repository.** Done. The GitHub repository is `unvalley/izzy`, and GitHub
+  redirects the old `unvalley/vow` URLs.
