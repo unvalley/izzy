@@ -81,7 +81,7 @@ The same production app successfully loaded the local configured product after
 this sequence:
 
 1. Open `Izzy.xcodeproj` in Xcode.
-2. Select **IzzyStore** and **Verve Store iPad 13**. Confirm the destination in the
+2. Select **IzzyStore** and **Izzy Store iPad 13**. Confirm the destination in the
    toolbar; Xcode's AppleScript active-destination getter was unreliable here.
 3. Run the app and wait for it to appear, then Stop. The successful IDE action
    was `97597-1` on simulator `B63A7AF0-8225-4EEE-A305-0A038CCBE547`.

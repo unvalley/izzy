@@ -61,10 +61,10 @@ home-screen widgets ahead of this rename.
 - **Landing domain.** Done. The `izzy-landing` Worker serves
   `izzy.unvalley.me`, and `AppStore/metadata.json` points support and privacy at
   that host.
-- **Simulator names.** The capture simulators are now `Izzy Store iPhone 17 Pro
-  Max` and `Izzy Store iPad 13`, and `AppStore/screenshots/captures.json` and
-  `AppStore/review-assets/manifest.json` use those names. The purchase review
-  images were retaken for `6814155678` on 26 December 2026. Still outstanding:
-  `docs/STOREKIT-TESTING.md` names `Verve Store iPad 13`.
+- **Simulator names.** Done. The capture simulators are
+  `Izzy Store iPhone 17 Pro Max` and `Izzy Store iPad 13`, the names used in
+  `AppStore/screenshots/captures.json`, `AppStore/review-assets/manifest.json`
+  and `docs/STOREKIT-TESTING.md`. The purchase review images were retaken for
+  `6814155678` on 26 December 2026.
 - **Repository.** Done. The GitHub repository is `unvalley/izzy`, and GitHub
   redirects the old `unvalley/vow` URLs.
