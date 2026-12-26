@@ -14,16 +14,12 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 if purchases.isPurchased {
-                    Section("Izzy Pro") {
-                        Button { purchase = true } label: {
-                            HStack(spacing: Spacing.sm) {
-                                Text("Purchased")
-                                Spacer()
-                                Image(systemName: "checkmark.circle.fill")
-                            }
-                        }.accessibilityIdentifier("completeSettings")
-                        Button("Restore purchases") { Task { await purchases.restore(); purchase = purchases.notice != nil } } // a cancelled sign-in opens nothing
-                            .disabled(purchases.isBusy).accessibilityIdentifier("settingsRestore")
+                    Section {
+                        Button { purchase = true } label: { ProTicketRow(ticket: purchases.ticket, background: store.data.backgroundChoice) }
+                            .accessibilityIdentifier("completeSettings")
+                        Button { Task { await purchases.restore(); purchase = purchases.notice != nil } } label: { // a cancelled sign-in opens nothing
+                            HStack { Text("Restore purchases"); Spacer(); if purchases.request == .restore { ProgressView().accessibilityHidden(true) } }
+                        }.disabled(purchases.isBusy).accessibilityIdentifier("settingsRestore")
                     }
                 } else {
                     // One row, sized like the rest of Settings; restoring lives on the Pro screen it opens.
@@ -64,7 +60,7 @@ struct SettingsView: View {
                             LabeledContent("App language") {
                                 HStack(spacing: Spacing.xs) {
                                     Text(Locale.current.localizedString(forLanguageCode: Bundle.main.preferredLocalizations.first ?? "en") ?? "")
-                                    Image(systemName: "arrow.up.right").font(.caption.weight(.semibold))
+                                    LeavesAppMark()
                                 }
                             }
                         }.accessibilityIdentifier("appLanguage")
@@ -115,7 +111,7 @@ struct SettingsView: View {
                             .accessibilityIdentifier("shareIzzy")
                     }
                     NavigationLink("Privacy policy") { PrivacyView() }
-                    Link("Terms of use", destination: AppSupport.termsURL)
+                    Link(destination: AppSupport.termsURL) { HStack { Text("Terms of use"); Spacer(); LeavesAppMark() } }
                         .accessibilityIdentifier("settingsTerms")
                     NavigationLink("Contact support") { SupportView() }
                         .accessibilityIdentifier("contactSupport")
@@ -128,10 +124,7 @@ struct SettingsView: View {
                     Text("About")
                 }
                 #if DEBUG
-                Section("Developer") {
-                    Toggle("Unlock Pro on this device", isOn: Binding(get: { purchases.debugUnlocked }, set: { purchases.setDebugUnlocked($0) }))
-                        .tint(accent.mark).accessibilityIdentifier("debugUnlockPro")
-                }
+                DeveloperSection()
                 #endif
             }.scrollContentBackground(.hidden).background { ReadingBackground() }
                 .sheet(isPresented: $purchase) { PurchaseView(from: "settings") }
@@ -144,30 +137,100 @@ struct SettingsView: View {
     }
 }
 
+#if DEBUG
+/// Debug builds only: Pro without a purchase, and the moment a purchase prints its ticket, to look at without paying.
+private struct DeveloperSection: View {
+    @Environment(PurchaseStore.self) private var purchases
+    @Environment(LearningStore.self) private var store
+    @Environment(\.appAccent) private var accent
+    @State private var printed: ProTicket?
+
+    var body: some View {
+        Section("Developer") {
+            Toggle("Unlock Pro on this device", isOn: Binding(get: { purchases.debugUnlocked }, set: { purchases.setDebugUnlocked($0) }))
+                .tint(accent.mark).accessibilityIdentifier("debugUnlockPro")
+            // The sheet belongs to one row: on the section, every row would try to present it.
+            Button { printed = .owned(since: .now, paid: ProTicket.paid(1_900, currencyCode: "JPY")) } label: { Text(verbatim: "Print a Pro ticket") }
+                .accessibilityIdentifier("debugPrintTicket")
+                .sheet(isPresented: Binding(get: { printed != nil }, set: { if !$0 { printed = nil } })) {
+                    if let printed {
+                        ProTicketPage(ticket: printed, look: ProLook(background: store.data.backgroundChoice, typeface: store.data.typefaceChoice),
+                                      prints: true) { self.printed = nil } footer: { EmptyView() }
+                    }
+                }
+            Button { printed = .trial(starts: .now, ends: AccessPolicy.trialEnd(startedAt: .now)) } label: { Text(verbatim: "Print a trial pass") }
+                .accessibilityIdentifier("debugPrintPass")
+        }
+    }
+}
+#endif
+
+/// A mark beside its text, and above it at the larger reading sizes, where a column beside a mark is a few letters wide.
+private func leadingStack(_ typeSize: DynamicTypeSize, spacing: CGFloat, @ViewBuilder content: () -> some View) -> some View {
+    (typeSize.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
+        : AnyLayout(HStackLayout(spacing: spacing)))(content)
+}
+
+/// The top of Settings for an owner: their ticket at the size of a stamp, which opens the ticket itself.
+private struct ProTicketRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let ticket: ProTicket?
+    let background: TodayBackground
+    private var since: String? {
+        if case .owned(let since?, _) = ticket { return since.formatted(date: .abbreviated, time: .omitted) }
+        return nil
+    }
+    var body: some View {
+        HStack(spacing: Spacing.md) {
+            leadingStack(typeSize, spacing: Spacing.md) {
+                MiniTicket(background: background)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "Izzy Pro").font(.body.weight(.semibold))
+                    Group {
+                        if let since { Text("Purchased on \(since)") } else { Text("Purchased") }
+                    }.font(.subheadline).foregroundStyle(Palette.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
+        }
+        .padding(.vertical, Spacing.xxs)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Purchased")
+        .accessibilityValue(Text(verbatim: since ?? ""))
+    }
+}
+
 /// The top of Settings on the free plan: one row led by an ink "PRO" label, the only filled mark on the screen.
 private struct ProInvitation: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let expressions: Int
     /// While the trial runs, the row says until when; before it starts, that it exists.
     var trialEnds: Date? = nil
     var trialOffered = false
     var body: some View {
         HStack(spacing: Spacing.sm) {
-            Text(verbatim: "PRO")
-                .font(.caption.weight(.bold)).tracking(1.2)
-                .foregroundStyle(Palette.paper)
-                .padding(.horizontal, Spacing.xs).padding(.vertical, Spacing.xxs)
-                .background(Palette.ink, in: Capsule())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: "Izzy Pro").font(.body.weight(.semibold))
-                Group {
-                    if let trialEnds {
-                        Text("Free trial until \(trialEnds.formatted(date: .abbreviated, time: .shortened))")
-                    } else if trialOffered {
-                        Text("Try every expression free for \(AccessPolicy.trialDays) days.")
-                    } else {
-                        Text("Make \(CatalogFacts.openEnded(expressions).formatted())+ expressions yours.")
-                    }
-                }.font(.subheadline).foregroundStyle(Palette.secondary)
+            leadingStack(typeSize, spacing: Spacing.sm) {
+                Text(verbatim: "PRO")
+                    .font(.caption.weight(.bold)).tracking(1.2)
+                    .foregroundStyle(Palette.paper)
+                    .padding(.horizontal, Spacing.xs).padding(.vertical, Spacing.xxs)
+                    .background(Palette.ink, in: Capsule())
+                    .accessibilityHidden(true) // the name beside it says the same
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "Izzy Pro").font(.body.weight(.semibold))
+                    Group {
+                        if let trialEnds {
+                            Text("Free trial until \(trialEnds.formatted(date: .abbreviated, time: .shortened))")
+                        } else if trialOffered {
+                            Text("Try every expression free for \(AccessPolicy.trialDays) days.")
+                        } else {
+                            Text("Make \(CatalogFacts.openEnded(expressions).formatted())+ expressions yours.")
+                        }
+                    }.font(.subheadline).foregroundStyle(Palette.secondary)
+                }
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
@@ -178,6 +241,11 @@ private struct ProInvitation: View {
         .accessibilityElement(children: .combine)
         .onAppear { Analytics.shared.record(.proLockShown, ["place": "settings"]) }
     }
+}
+
+/// The arrow on a row that opens something outside Izzy: iOS Settings or the browser.
+private struct LeavesAppMark: View {
+    var body: some View { Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).accessibilityHidden(true) }
 }
 
 struct DailyGoalView: View {
@@ -264,12 +332,11 @@ struct MethodView: View {
         PaperPage {
             VStack(alignment: .leading, spacing: Spacing.lg) {
                 item("Retrieve before you reveal", "Trying to produce a reply gives you a retrieval opportunity. Reading an example and recognizing it is a different task.", "Karpicke & Roediger, 2008", "https://doi.org/10.1126/science.1152408")
-                item("Review the meaning", "In Today, start your daily learning and recall the meaning before revealing the answer. Again brings a phrase back in 10 minutes; Hard, Good and Easy space it farther apart. Each button shows the next interval. Choose 1–50 new phrases a day in Daily learning. Due reviews come first and are counted separately. Meaning reviews and speaking practice keep separate schedules.", "Anki: answer buttons", "https://docs.ankiweb.net/studying.html#answer-buttons")
+                item("Review the meaning", "On Home, recall the meaning before you open it, then rate how well you remembered. Again brings a phrase back in 10 minutes; Hard, Good and Easy space it farther apart. Each button shows the next interval. Choose 1–50 new phrases a day in Daily learning. Due reviews come first and are counted separately.", "Anki: answer buttons", "https://docs.ankiweb.net/studying.html#answer-buttons")
                 item("Intervals that adapt", "Meaning reviews use an SM-2-derived schedule: successful recall lengthens the interval, while difficulty reduces future growth. This is not Anki’s FSRS model or an individual prediction of when you will forget.", "SuperMemo: SM-2 algorithm", "https://super-memory.com/english/ol/sm2.htm")
                 item("Come back after a gap", "Reviews are spaced using your own recall ratings. The spacing principle has research support; this app’s exact intervals are a simple design choice, not a validated optimum.", "Kim & Webb, 2022", "https://doi.org/10.1111/lang.12479")
-                item("Say the same thing again", "Retelling gives you another chance to find language for a familiar message. The 60/45/30-second practice adapts the idea of 4/3/2 speaking tasks; the shorter version has not been independently validated.", "de Jong & Perfetti, 2011", "https://doi.org/10.1111/j.1467-9922.2010.00620.x")
                 item("Learn a meaning in a situation", "A phrase can have several meanings. Each entry focuses on one sense, its word order, and its conversational use. Examples and explanations were written for Izzy; this is not a reproduction of the PHaVE list.", "Garnier & Schmitt, 2015", "https://doi.org/10.1177/1362168814559798")
-                Text("This is guided solo practice, not a live conversation partner or an automatic pronunciation assessment. Try one phrase in a real conversation, and notice how the other person responds.").font(.body).foregroundStyle(Palette.secondary)
+                Text("This is guided solo practice. Try one phrase in a real conversation, and notice how the other person responds.").font(.body).foregroundStyle(Palette.secondary)
             }
         }.navigationTitle("Learning approach").navigationBarTitleDisplayMode(.inline)
     }

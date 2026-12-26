@@ -10,7 +10,7 @@ struct ListeningView: View {
     @State private var preferences = ListeningPreferences()
 
     private var preview: ListeningSession {
-        ListeningSession(phrases: store.data.sortOrder.ordered(store.phrases, reviews: store.data.reviews),
+        ListeningSession(phrases: store.data.sortOrder.ordered(store.phrases, reviews: store.data.listReviews),
                          purchased: purchases.hasFullAccess, saved: store.data.saved,
                          preferences: preferences, meaningLanguage: store.data.meaningLanguage)
     }

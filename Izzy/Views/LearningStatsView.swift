@@ -225,7 +225,8 @@ struct PracticeDayView: View {
     }
 
     private func section(_ title: LocalizedStringKey, _ phrases: [Phrase], prefix: String) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
+        let siblings = PhraseSiblings(phrases)
+        return VStack(alignment: .leading, spacing: Spacing.sm) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(Typography.section).accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -233,7 +234,7 @@ struct PracticeDayView: View {
             }
             LazyVStack(spacing: 0) {
                 ForEach(phrases) { phrase in
-                    NavigationLink { PhraseDetailView(phrase: phrase, siblings: phrases) } label: { PhraseRow(phrase: phrase) }
+                    NavigationLink { PhraseDetailView(phrase: phrase, siblings: siblings) } label: { PhraseRow(phrase: phrase) }
                         .buttonStyle(RowPressStyle()).accessibilityIdentifier("\(prefix)-\(phrase.id)")
                     Divider()
                 }

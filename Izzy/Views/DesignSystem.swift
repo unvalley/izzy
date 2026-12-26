@@ -135,22 +135,34 @@ struct PrimaryButton: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let title: String
     var symbol: String = "arrow.right"
+    /// While what the button started is still going on. It is shown in the button, so nothing moves under the finger.
+    var isWorking = false
     var action: () -> Void
     var body: some View {
         let showsSymbol = !dynamicTypeSize.isAccessibilitySize
         Button(action: action) {
             HStack(spacing: Spacing.sm) {
                 Text(title).font(Typography.control).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 if showsSymbol {
-                    Image(systemName: symbol).font(.body.weight(.semibold)).accessibilityHidden(true)
+                    Image(systemName: symbol).font(.body.weight(.semibold)).accessibilityHidden(true).working(isWorking, tint: Palette.paper)
                 }
             }
+                .working(isWorking && !showsSymbol, tint: Palette.paper)
                 // The icon side sits 4 pt tighter: a glyph's own side bearing already reads as space.
                 .padding(.leading, Spacing.lg).padding(.trailing, showsSymbol ? Spacing.lg - 4 : Spacing.lg)
                 .padding(.vertical, Spacing.md)
                 .foregroundStyle(Palette.paper).background(Palette.ink, in: RoundedRectangle(cornerRadius: Radius.large))
-        }.buttonStyle(PressStyle())
+        }.buttonStyle(PressStyle(dimsWhenDisabled: !isWorking)).accessibilityLabel(title)
+    }
+}
+
+extension View {
+    /// A spinner in this view's place while something it started is going on; the view keeps its room.
+    func working(_ isWorking: Bool, tint: Color = Palette.secondary) -> some View {
+        opacity(isWorking ? 0 : 1).overlay {
+            if isWorking { ProgressView().tint(tint).accessibilityHidden(true) }
+        }
     }
 }
 
@@ -178,7 +190,8 @@ struct SecondaryButtonLabel: View {
             if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
             Text(title).fixedSize(horizontal: false, vertical: true)
         }
-        .font(Typography.control).frame(maxWidth: .infinity, minHeight: 44)
+        .font(Typography.control).multilineTextAlignment(.center)
+        .padding(.vertical, Spacing.xs).frame(maxWidth: .infinity, minHeight: 44)
         .padding(.horizontal, Spacing.lg)
         .foregroundStyle(Palette.ink).background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.large))
     }
@@ -208,9 +221,10 @@ extension View {
 /// VoiceOver already speaks the phrase; read aloud, IPA symbols are only noise.
 struct PhrasePronunciation: View {
     let phrase: Phrase
+    var color: Color = Palette.secondary
     var body: some View {
         if let pronunciation = phrase.pronunciation {
-            Text(verbatim: "/\(pronunciation)/").font(.callout).foregroundStyle(Palette.secondary)
+            Text(verbatim: "/\(pronunciation)/").font(.callout).foregroundStyle(color)
                 .accessibilityHidden(true)
         }
     }
@@ -290,14 +304,25 @@ struct PaperPage<Content: View>: View {
     var body: some View { ScrollView { content.frame(maxWidth: 680).padding(.horizontal, Spacing.lg).padding(.top, Spacing.md).padding(.bottom, Spacing.xl).frame(maxWidth: .infinity) }.scrollDismissesKeyboard(.interactively).background { ReadingBackground() } }
 }
 
+/// One page of a list swiped sideways, built only when it comes on screen.
+///
+/// A pager asks each of its pages how many views it holds. A page whose body chooses between views has to be built
+/// to answer that; a container always answers one. Without it, opening Pro's whole collection built thousands of
+/// pages nobody was looking at.
+struct PagerPage<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View { ZStack { content } }
+}
+
 struct CompletionMark: View {
+    var size: CGFloat = 80
     @Environment(\.appAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     private var reduceMotion: Bool { MotionPreference.reduce(systemReduceMotion) }
     @State private var appeared = false
     var body: some View {
-        Image(systemName: "checkmark").font(.system(size: 30, weight: .medium))
-            .foregroundStyle(accent.mark).frame(width: 80, height: 80)
+        Image(systemName: "checkmark").font(.system(size: size * 0.375, weight: .medium))
+            .foregroundStyle(accent.mark).frame(width: size, height: size)
             .background(accent.soft, in: Circle()).accessibilityHidden(true)
             .scaleEffect(appeared || reduceMotion ? 1 : 0.96)
             .blur(radius: appeared || reduceMotion ? 0 : 4)
@@ -306,35 +331,57 @@ struct CompletionMark: View {
     }
 }
 
+/// Labels in a list whose icons share one column, however wide each symbol is.
+struct ColumnLabelStyle: LabelStyle {
+    @ScaledMetric(relativeTo: .subheadline) private var column = 22.0
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
+            configuration.icon.frame(width: column)
+            configuration.title
+        }
+    }
+}
+
 /// Saving stays local to the tapped control: the symbol swaps in place (scale, blur and fade) with a haptic.
-/// Past the free plan's limit, the tap opens Pro instead of saving.
+/// At the free plan's limit, the tap says so and offers Pro; the expression is saved as Pro arrives.
 struct SavePhraseButton: View {
     let phraseID: String
+    /// On a card, where the button draws its own circle. A navigation bar sizes, backs and presses it like its other buttons.
     var featured = false
     @Environment(LearningStore.self) private var store
     @Environment(PurchaseStore.self) private var purchases
-    @State private var purchase = false
+    @Environment(ProPresenter.self) private var pro
     @Environment(\.appAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     private var reduceMotion: Bool { MotionPreference.reduce(systemReduceMotion) }
     private var saved: Bool { store.data.saved.contains(phraseID) }
+    @State private var isFull = false
 
     var body: some View {
+        if featured { button.buttonStyle(PressStyle()) } else { button }
+    }
+
+    private var button: some View {
         Button {
             if AccessPolicy.canSave(phraseID, saved: store.data.saved, purchased: purchases.hasFullAccess) { store.toggleSaved(phraseID) }
-            else { purchase = true }
+            else { isFull = true }
         } label: {
             Image(systemName: saved ? "bookmark.fill" : "bookmark")
                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
-                .frame(width: 48, height: 48)
+                .frame(width: featured ? 48 : nil, height: featured ? 48 : nil)
                 .foregroundStyle(saved ? accent.mark : Palette.ink)
-                .background(saved ? accent.soft : Color.clear, in: Circle())
+                .background(saved && featured ? accent.soft : Color.clear, in: Circle())
                 .animation(reduceMotion ? Motion.reducedFade : Motion.snappy, value: saved)
-        }.buttonStyle(PressStyle())
+        }
             .sensoryFeedback(.selection, trigger: saved)
             .accessibilityLabel(saved ? (featured ? "Unsave featured phrase" : "Unsave phrase") : (featured ? "Save featured phrase" : "Save phrase"))
-            .sheet(isPresented: $purchase) { PurchaseView(from: "savedLimit") }
-            .closesForReviewRequest($purchase)
+            // The limit first, with the free way round it. The purchase screen is one of the answers, not the reply.
+            .alert("The free plan keeps up to \(AccessPolicy.freeKeepLimit) saved phrases", isPresented: $isFull) {
+                Button("See Izzy Pro") { pro.open(from: "savedLimit") { store.toggleSaved(phraseID) } }
+                Button("Close", role: .cancel) {}
+            } message: {
+                Text("Remove one to save this, or save as many as you like with Izzy Pro.")
+            }
     }
 }
 
@@ -366,6 +413,18 @@ struct StaggeredEntrance: ViewModifier {
 
 extension View {
     func staggeredEntrance(_ index: Int) -> some View { modifier(StaggeredEntrance(index: index)) }
+
+    /// Fades the ends of a page that scrolls over a picture, so a block cut there reads as more to come
+    /// and not as a stripe.
+    func softScrollEdges(_ length: CGFloat = Spacing.md) -> some View {
+        mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: length)
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: length)
+            }
+        }
+    }
 
     /// iOS 18 and later zoom a phrase from where it was tapped into its details; earlier systems push as before.
     @ViewBuilder func zoomSource(id: String, in namespace: Namespace.ID) -> some View {

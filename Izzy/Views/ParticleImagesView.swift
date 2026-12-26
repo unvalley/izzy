@@ -152,8 +152,9 @@ struct ParticleImageDetailView: View {
     let concept: ParticleConcept
     @State private var progress = 1.0
     private var japanese: Bool { store.data.meaningLanguage == .japanese }
-    private var phrases: [Phrase] { store.data.sortOrder.ordered(store.phrases.filter { $0.particleConcepts.contains(concept) && purchases.allows($0) }, reviews: store.data.reviews) }
     var body: some View {
+        let phrases = store.data.sortOrder.ordered(store.phrases.filter { $0.particleConcepts.contains(concept) && purchases.allows($0) }, reviews: store.data.listReviews)
+        let siblings = PhraseSiblings(phrases)
         PaperPage {
             VStack(alignment: .leading, spacing: Spacing.lg) {
                 Text(concept.title(in: store.data.meaningLanguage)).font(.title2).accessibilityIdentifier("coreImageTitle")
@@ -180,7 +181,7 @@ struct ParticleImageDetailView: View {
                 SectionTitle(title: japanese ? "この語を含む表現" : "Phrases with this word", trailing: "\(phrases.count)")
                 LazyVStack(spacing: 0) {
                     ForEach(phrases) { phrase in
-                        NavigationLink { PhraseDetailView(phrase: phrase, siblings: phrases) } label: { PhraseRow(phrase: phrase) }
+                        NavigationLink { PhraseDetailView(phrase: phrase, siblings: siblings) } label: { PhraseRow(phrase: phrase) }
                             .buttonStyle(RowPressStyle()).accessibilityIdentifier("imagePhrase-\(phrase.id)")
                         Divider()
                     }

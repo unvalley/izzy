@@ -1,3 +1,40 @@
+# StoreKit verification — 25 December 2026
+
+The three transaction tests in `IzzyStoreTests` still cannot run from the command line on iOS 26.5: each stops at
+its own precondition with `SKInternalErrorDomain Code=3` before any purchase is attempted. What they would show was
+seen by hand instead, in the app, against Xcode's local store. Apple's sheet says “For testing purposes only. You
+will not be charged” there, and the price is the one in `Configuration/Izzy.storekit`.
+
+The local store works without Xcode on a simulator made for it (`xcrun simctl create`), once the simulator has the
+configuration file:
+
+1. Boot the simulator, install the app and open it once. StoreKit then has a `Documents/Persistence/Octane` folder in
+   the app group `group.com.apple.storekit`, under `data/Containers/Shared/AppGroup` of that simulator.
+2. Copy `Configuration/Izzy.storekit` to `me.unvalley.izzy/Configuration.storekit` in that folder (the copy used here
+   also had its `appName` set to `Izzy`).
+3. Open the app again with `--ui-tests --reset-ui-tests --free-access --store-tests`.
+
+To be on the free plan again, close the app and delete the rows of `octane_transaction` and `new_octane_transaction`
+in the store's database (`Documents/Persistence/store.db` in the system container `com.apple.ASOctaneSupportXPCService`)
+and of `iap_receipts_v2` and `iap_receipts_properties_v2` in `Library/Caches/storeUser.db` of the same app group.
+Clearing only one of the two leaves the app with Pro. Do this only on a simulator of your own.
+
+Without the file a simulator asks Apple's sandbox, which returns the real product; do not buy there.
+
+| Seen by hand on an iPhone SE, iOS 26.5, Japanese | Result |
+| --- | --- |
+| Pro bought from a locked search result, from the introduction and from the save limit | The ticket prints and stays; the button goes on to the expression's page or to Home; what was being saved is saved |
+| Pro bought from the purchase screen that a finished day opened, with a background and a font tried on | The ticket and Home wear both; the button goes on to the first card of the pile in Explore, and rating it puts it on the back of the ticket |
+| The trial started from the introduction and from a phrase's page | The pass appears, the page stays where it was, Pro is open |
+| Pro restored from Settings and from the purchase screen | Restored after a purchase; “nothing to restore” without one |
+| Pro restored while the first check of the account was still running, in a copy of the app that slows that check to two minutes | The ticket prints with the background tried on, says that the purchase was restored, and has its button |
+| The purchase screen with the phrase collection missing from the app | It opens with the price and the looks, without the cards |
+| The app opened again after a purchase | Pro's background from the first frame |
+
+Not seen: Ask to Buy, a refund in the running app, a purchase in Apple's sandbox or on a real device.
+
+---
+
 # StoreKit verification — 13 September 2026
 
 The production app uses verified StoreKit 2 entitlements. The historical
@@ -44,7 +81,7 @@ The same production app successfully loaded the local configured product after
 this sequence:
 
 1. Open `Izzy.xcodeproj` in Xcode.
-2. Select **IzzyStore** and **Verve Store iPad 13**. Confirm the destination in the
+2. Select **IzzyStore** and **Izzy Store iPad 13**. Confirm the destination in the
    toolbar; Xcode's AppleScript active-destination getter was unreliable here.
 3. Run the app and wait for it to appear, then Stop. The successful IDE action
    was `97597-1` on simulator `B63A7AF0-8225-4EEE-A305-0A038CCBE547`.

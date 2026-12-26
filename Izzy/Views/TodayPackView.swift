@@ -90,13 +90,13 @@ struct TodayPackView: View {
             .background { TodayLandscapeBackground(background: store.data.background(fullAccess: purchases.hasFullAccess)) }
             .toolbar(.hidden, for: .navigationBar)
             .fullScreenCover(isPresented: $opened, onDismiss: { now = .now }) {
-                PackSolveView().zoomDestination(id: "todayPack", in: packZoom)
+                PackSolveView().presentsPro().zoomDestination(id: "todayPack", in: packZoom)
             }
             .sheet(item: $lookingBack) { pack in
                 NavigationStack {
                     PracticeDayView(day: pack.day)
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { lookingBack = nil } } }
-                }.presentationDetents([.large]).presentationDragIndicator(.visible)
+                }.presentsPro().presentationDetents([.large]).presentationDragIndicator(.visible)
             }
             .sensoryFeedback(.impact(weight: .medium), trigger: opened) { _, new in new }
             .sensoryFeedback(.selection, trigger: selectedDay)
@@ -363,18 +363,6 @@ private struct PackReceipt: View {
                 Rectangle().scaleEffect(x: 1, y: printed || reduceMotion ? 1 : 0.02, anchor: .top)
             }
             .onAppear { withAnimation(.easeOut(duration: 0.8).delay(0.15)) { printed = true } }
-    }
-}
-
-private struct DashedRule: View {
-    var body: some View {
-        Line().stroke(Palette.secondary.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-            .frame(height: 1)
-    }
-    private struct Line: Shape {
-        func path(in rect: CGRect) -> Path {
-            Path { $0.move(to: CGPoint(x: rect.minX, y: rect.midY)); $0.addLine(to: CGPoint(x: rect.maxX, y: rect.midY)) }
-        }
     }
 }
 

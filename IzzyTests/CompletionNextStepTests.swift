@@ -5,32 +5,38 @@ final class CompletionNextStepTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_790_000_000)
     private typealias Step = CompletionNextStep
 
-    func testAFirstFinishedDayAsksForTheReminderBeforeTheTrial() {
-        let state = Step.State(trialOffered: true)
-        XCTAssertEqual(Step.choose(state, now: now), .reminder, "coming back comes before paying")
+    func testAFirstFinishedDayAsksForTheReminderBeforeTheExtraCard() {
+        let state = Step.State(hasExtraCard: true)
+        XCTAssertEqual(Step.choose(state, now: now), .reminder, "coming back comes before Pro")
         var reminded = state
         reminded.remindersOn = true
-        XCTAssertEqual(Step.choose(reminded, now: now), .trial)
+        XCTAssertEqual(Step.choose(reminded, now: now), .extraCard)
         var denied = state
         denied.notificationsDenied = true
-        XCTAssertEqual(Step.choose(denied, now: now), .trial, "a refusal in iOS Settings is not asked about again")
+        XCTAssertEqual(Step.choose(denied, now: now), .extraCard, "a refusal in iOS Settings is not asked about again")
+        reminded.hasExtraCard = false
+        XCTAssertNil(Step.choose(reminded, now: now), "with nothing new in Pro there is no card to turn")
+    }
+
+    func testTheExtraCardIsForTheFreePlan() {
+        let trialing = Step.State(hasFullAccess: true, remindersOn: true, hasExtraCard: true)
+        XCTAssertNil(Step.choose(trialing, now: now), "everything is already open during the trial and after buying")
     }
 
     func testNotNowWaitsAWeek() {
-        var state = Step.State(reminderSnoozed: now.addingTimeInterval(-Step.snooze + 60), trialOffered: true,
-                               trialSnoozed: now.addingTimeInterval(-60))
+        var state = Step.State(reminderSnoozed: now.addingTimeInterval(-Step.snooze + 60), hasExtraCard: true,
+                               extraCardSnoozed: now.addingTimeInterval(-60))
         XCTAssertNil(Step.choose(state, now: now))
         state.reminderSnoozed = now.addingTimeInterval(-Step.snooze)
         XCTAssertEqual(Step.choose(state, now: now), .reminder)
     }
 
     func testTheEndOfTheFreePlanComesFirstAndOnlyOnTheFreePlan() {
-        let finished = Step.State(freePlanFinished: true, trialOffered: true)
+        let finished = Step.State(freePlanFinished: true, hasExtraCard: true)
         XCTAssertEqual(Step.choose(finished, now: now), .freePlanFinished)
         XCTAssertEqual(Step.choose(Step.State(pausedProReviews: 3), now: now), .proReviewsWaiting)
         var pro = finished
         pro.hasFullAccess = true
-        pro.trialOffered = false
         XCTAssertEqual(Step.choose(pro, now: now), .reminder, "Pro learners still get the reminder")
         pro.remindersOn = true
         XCTAssertNil(Step.choose(pro, now: now))

@@ -170,25 +170,25 @@ import StoreKitTest
         session.storefront = "JPN"
         session.locale = Locale(identifier: "ja_JP")
         defer { session.clearTransactions() }
-        launchFresh(["--free-access", "--store-tests"])
-        openSettingsTab()
-        app.buttons["completeSettings"].tap()
-        let buy = app.buttons["buyComplete"]
-        guard buy.waitForExistence(timeout: 15) else {
-            capture("purchase-price-unavailable")
-            XCTFail("StoreKit did not load the configured native product")
-            return
+        // A device in each language: the name of the background tried on comes from the interface.
+        for (language, locale, promise) in [("ja", "ja_JP", "買い切り。自動更新はありません"), ("en", "en_US", "One purchase. No subscription.")] {
+            launchFresh(["--free-access", "--store-tests", "--locale-language", "-AppleLanguages", "(\(language))", "-AppleLocale", locale])
+            openSettingsTab()
+            app.buttons["completeSettings"].tap()
+            let buy = app.buttons["buyComplete"]
+            guard buy.waitForExistence(timeout: 15) else {
+                capture("purchase-price-unavailable")
+                XCTFail("StoreKit did not load the configured native product")
+                return
+            }
+            // The early-release price from Configuration/Izzy.storekit, formatted by StoreKit.
+            XCTAssertTrue(buy.label.contains("1,900"), buy.label)
+            XCTAssertTrue(app.staticTexts[promise].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["restorePurchases"].exists)
+            // The top card leans once to show that the pile can be played with. The image is taken with it at rest.
+            sleep(4)
+            capture("iap-review-\(language)")
         }
-        // The early-release price from Configuration/Izzy.storekit, formatted by StoreKit.
-        XCTAssertTrue(buy.label.contains("1,900"), buy.label)
-        XCTAssertTrue(app.buttons["restorePurchases"].exists)
-        capture("iap-review-ja")
-        app.buttons["閉じる"].tap()
-        selectEasyEnglish()
-        app.buttons["completeSettings"].tap()
-        XCTAssertTrue(app.staticTexts["One purchase. No subscription."].waitForExistence(timeout: 3))
-        XCTAssertTrue(buy.label.contains("1,900"), buy.label)
-        capture("iap-review-en")
     }
 
     func testFreeAccessPurchaseScreenAndTrialPractice() throws {
@@ -714,7 +714,7 @@ import StoreKitTest
         let row = app.buttons["phraseRow-collection-zoom-in"]
         XCTAssertTrue(row.waitForExistence(timeout: 3))
         row.tap()
-        XCTAssertTrue(app.staticTexts["to focus more closely"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["To focus more closely."].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["“Can you zoom in on the picture?”"].exists)
         app.buttons["Save phrase"].tap()
         capture("26-imported-phrase")
@@ -750,7 +750,7 @@ import StoreKitTest
         app.tabBars.buttons["Phrases"].tap()
         app.buttons["Saved"].tap()
         XCTAssertTrue(app.staticTexts["zoom in"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["拡大する"].exists)
+        XCTAssertTrue(app.staticTexts["拡大する。"].exists)
     }
 
     func testEditorialExpansionSearchDetailsPracticeAndSavedPersistence() {
@@ -829,7 +829,7 @@ import StoreKitTest
         app.searchFields.firstMatch.typeText("log out")
         app.buttons["phraseRow-collection-log-off"].tap()
         XCTAssertTrue(app.staticTexts["log out"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["ログアウトする"].exists)
+        XCTAssertTrue(app.staticTexts["ログアウトする。"].exists)
         app.buttons["Save phrase"].tap()
         capture("30-complete-alias")
         app.terminate()
@@ -845,7 +845,7 @@ import StoreKitTest
         app.searchFields.firstMatch.typeText("flesh")
         app.buttons["verbGroup-flesh"].tap()
         app.buttons["phraseRow-collection-flesh-out"].tap()
-        XCTAssertTrue(app.staticTexts["to add more details"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["To add more details."].waitForExistence(timeout: 3))
         capture("31-complete-phrase")
         let practice = app.buttons["practicePhrase"]
         if !practice.isHittable { app.swipeUp() }

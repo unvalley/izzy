@@ -27,7 +27,7 @@ Icons follow the same rule: decorative symbols are outline variants in `Palette.
 
 ## Typography
 
-`Typography` in `Izzy/Views/DesignSystem.swift` pairs native New York vocabulary with SF reading styles:
+`Typography` in `Izzy/Views/DesignTokens.swift` pairs native New York vocabulary with SF reading styles:
 
 - New York (SwiftUI serif): Today’s focal phrase, phrase details, verb families, phrase rows, and editorial titles. These restore the original vocabulary typography at the user’s request.
 - San Francisco (SwiftUI default): definitions, examples, section labels, navigation, and statistics. Japanese uses the system language fallback.
@@ -35,13 +35,13 @@ Icons follow the same rule: decorative symbols are outline variants in `Palette.
 - Phrase font (Settings › Appearance) swaps the phrase face everywhere a phrase appears, through `.phraseFont(_:)` and the `phraseTypeface` environment value: New York (default), SF Pro, SF Pro Rounded, Georgia, Palatino, Baskerville, Charter, Didot, Avenir Next and American Typewriter. All ship with iOS; custom faces scale with Dynamic Type relative to the same text style. Editorial titles (Izzy Pro, Privacy) stay New York.
 - Definitions and full-sentence examples use body with loose leading. Section labels and primary action labels use subheadline medium.
 - Today’s scene context uses caption medium in natural casing. The phrase precedes its difficulty metadata. Numerical counters use monospaced digits.
-- No custom font files or fixed-height text boxes are used. Minimum-scale shrinking is limited to two one-line headlines: the onboarding title (down to 80%) and Today's featured phrase (down to 55%), both wrapping only at accessibility sizes.
+- No custom font files or fixed-height text boxes are used. Minimum-scale shrinking is for one-line headlines, the onboarding title (down to 80%) and Today's featured phrase (down to 55%), which wrap only at accessibility sizes; for segment labels (80%); and for the words printed on cards and tickets, which are drawn at one size.
 
 References: [DD Button](https://devouringdetails.com/system/button), [Contrasting Aesthetics](https://rauno.me/craft/contrasting-aesthetics), [Novelty](https://rauno.me/craft/novelty), and [Apple Typography](https://developer.apple.com/design/human-interface-guidelines/typography). These principles are adapted to daily language practice; color values are original to Izzy.
 
 ## Spacing
 
-`Spacing` in `Izzy/Views/DesignSystem.swift` is the source for gaps and padding throughout the app:
+`Spacing` in `Izzy/Views/DesignTokens.swift` is the source for gaps and padding throughout the app:
 
 | Token | Points | Use |
 | --- | ---: | --- |
@@ -51,8 +51,6 @@ References: [DD Button](https://devouringdetails.com/system/button), [Contrastin
 | md | 16 | Related content |
 | lg | 24 | Sections and page insets |
 | xl | 32 | Reading insets and larger separation |
-| xxl | 48 | Major separation |
-| hero | 64 | Large composition spacing |
 
 Zero is used for continuous rows. Typography, 44/48-point touch targets, corner radii, and diagram geometry are separate from layout spacing. Reading columns retain the 680-point maximum width. Large Dynamic Type uses vertical arrangements when horizontal links do not fit.
 
@@ -67,7 +65,7 @@ Zero is used for continuous rows. Typography, 44/48-point touch targets, corner 
 
 ## Contrast and diagrams
 
-Measured contrast minima across all seven accents on the neutral surface: 4.66:1 in light mode and 6.75:1 in dark mode. Secondary text is 4.89:1 / 6.20:1; yellow fill with its dark label is 10.73:1. Text and state marks use the readable accent token; filled selections must use its paired foreground. Verify both against the actual light/dark surface, rather than assuming all hues support white labels. Settings shows a text name and native selection indicator alongside each swatch.
+Measured contrast minima across all seven accents on the neutral surface: 4.66:1 in light mode and 6.75:1 in dark mode. Secondary text is 4.89:1 / 6.20:1; yellow fill with its dark label is 10.73:1. Quiet text that lies on a landscape (a phrase's pronunciation and level on Home, the next review) uses `Palette.secondaryOnPhoto`, #444444 / #C0C0C0: behind those lines it holds 4.8:1 / 5.5:1 on the darkest parts of all twelve photos, where `secondary` fell to 2.7:1 / 4.1:1. Text and state marks use the readable accent token; filled selections must use its paired foreground. Verify both against the actual light/dark surface, rather than assuming all hues support white labels. Settings shows a text name and native selection indicator alongside each swatch.
 
 Diagrams share a 320 × 180 drawing space. Motion strokes are 4 units wide with 18-unit arrow wings; reference outlines remain 2 units wide. The moving marker travels continuously along the route with 32 drawing units reserved before the arrowhead, keeping the direction cue unobstructed even on short routes. Reduced Motion needs no special animation treatment: diagram movement is controlled by the user's slider.
 
@@ -241,3 +239,69 @@ their text buttons.
 | Orange | #AC410F | #EC5C19 | fill |
 | Purple | #8B1CF3 | #A56DFA | fill |
 
+## Cards and the ticket (2026-12-25)
+
+The references and reasons for this are in [DESIGN.md](../DESIGN.md); what each place says is in
+[pro-conversion.md](pro-conversion.md). This is what it added to the system.
+
+**`Palette.card`** (#FFFFFF / #1E1E1E) is paper that is held rather than read on. A card or ticket lies on top of
+a page or a photograph, so it stands off both: whiter than paper on light, lighter than paper on dark. Rows,
+blocks and buttons stay on `surface`.
+
+**Motion.** `Motion.turn` turns a card or ticket over, `Motion.deal` steps a pile up once its front card has gone
+to the back, and `Motion.look` fades one landscape into another. The first two settle with a little give. They
+are only for things a hand moves; everything else keeps the springs without bounce.
+
+| Component | File | Use |
+| --- | --- | --- |
+| `TurnOver` | `ProCards.swift` | Two faces of one thing, turned around the vertical axis; a cross-fade with Reduce Motion |
+| `PhraseCardDeck` | `ProCards.swift` | A pile of phrase cards to swipe, turn over and hear: the purchase screen and the introduction's last page |
+| `ExtraCard` | `ProCards.swift` | One card face down at the end of a finished day |
+| `CardPile` | `ProCards.swift` | Two or three loose cards where a list or a page ends in Pro, in place of the lock symbol |
+| `SteadyScroll` | `ProCards.swift` | A page that holds still while something on it is moved sideways |
+| `ProStage`, `LookPicker` | `ProStageView.swift` | The landscape the pile lies on, and the strip that tries every background and font on it |
+| `ProTicketPage`, `ProTicketView`, `MiniTicket` | `ProTicketView.swift` | The ticket: printed at the moment of purchase, held in Settings, and the size of a stamp in its row |
+
+Cards and tickets are drawn at one size and scaled to fit, like printed things, so their text does not follow
+Dynamic Type. Each has a form that does: at accessibility sizes the purchase screen and the introduction show
+lists instead of the pile, and the ticket's facts follow it as text. A pile is one VoiceOver element that reads
+both sides of the front card, with the next card and the pronunciation as its actions.
+
+The small lock symbol stays on single locked things in a list or grid (a background, a font, a level, a search
+result), where there is no room for a card.
+
+**Opening Izzy Pro.** A sheet closes with the view that presents it, and Pro arriving removes the lock, the limit
+or the card that was tapped. So the purchase screen is presented from above them: the introduction (at the root),
+each tab, and every sheet with a lock in it apply `.presentsPro()`, and whatever leads to Pro calls
+`ProPresenter.open(from:phrase:onArrival:)` from the environment. A new sheet that can show a lock needs
+`.presentsPro()` too. `onArrival` finishes what was asked for before Pro was, once, as Pro or the trial arrives.
+A page that stays the same when Pro arrives, such as Settings or the background picker, may present the purchase
+screen itself. A second sheet has to come a moment after the first has closed, or SwiftUI reuses the first in
+place, without its animation or its dimmed background.
+
+**A button that is waiting** keeps its size and place, shows its progress inside itself and takes no second tap.
+The others rest until it is done, and the outcome is written beside the button that asked.
+
+## Edges, segments and rows (2026-12-25)
+
+- **The introduction fills its page.** Every picture takes the height that is left, on an iPad too. Below 620 pt
+  the margins give way before the content does. Its Japanese is set one sentence to a line, each short enough for
+  the 327 pt of a small iPhone.
+- **`softScrollEdges()`** (`DesignSystem.swift`) fades the ends of a scroll that stops at a bar instead of running
+  under it: the finished day over its landscape, and the swiped pages of Phrase notes. A block cut there reads as
+  more to come. Pages in a swiped pager also need `ReadingBackground` behind the pager itself, or the system's
+  white (black in dark mode) shows beside the paper.
+- **Segments** in the Phrases switch are as wide as their words plus an equal share of the room left over
+  (`SegmentRow`), so every label keeps one size. When they do not all fit, all of them give way alike.
+- **Sheets on an iPad** open whole (`sheetHeights` in `TodayView`). On iPhone, Stats and Today's phrases start at half
+  height; an iPad shows a sheet as a card, and half of one cut the month in Stats after two weeks.
+- **An arrow** (`LeavesAppMark`, `arrow.up.right`) marks a Settings row that opens something outside Izzy. A chevron
+  stays for rows that go deeper into the app.
+- **At accessibility text sizes** a mark goes above its text instead of beside it, a comparison gives each plan its
+  own line, and icons in a header stop growing before they push the title aside.
+- **The save button** draws its own 48 pt circle on a card (`featured`) and leaves size, background and press to the
+  bar in a navigation bar, where a circle of its own is cut flat at the top and bottom.
+- **Unselected tabs** keep the color of ink on iOS 26, set once at launch; the system otherwise turns them gray
+  after a sheet has closed.
+- **A line of facts** separated by “ · ” breaks between the facts, never inside one: no-break spaces hold an exam's
+  name to its score. “Izzy Pro” is held together the same way where a sentence can wrap.

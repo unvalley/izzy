@@ -11,13 +11,15 @@ struct IzzyApp: App {
         let reminderCenter = ReviewReminderCenter()
         reminderCenter.installDelegate()
         _reminders = State(initialValue: reminderCenter)
+        // Left to itself, iOS 26's bar draws the other tabs in black, and in gray once a sheet has closed over it.
+        if #available(iOS 26, *) { UITabBar.appearance().unselectedItemTintColor = UIColor(Palette.ink) }
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         let testFile = URL.applicationSupportDirectory.appending(path: "Izzy-UI-tests/learning.json")
         if args.contains("--reset-ui-tests") {
             try? FileManager.default.removeItem(at: testFile)
             // What Home's completion was told to put off lives in defaults, outside the test store.
-            for key in [CompletionNextStep.reminderSnoozedKey, CompletionNextStep.trialSnoozedKey, RatingPrompt.lastAskedKey] {
+            for key in [CompletionNextStep.reminderSnoozedKey, CompletionNextStep.extraCardSnoozedKey, CompletionNextStep.extraCardTurnedKey, RatingPrompt.lastAskedKey] {
                 UserDefaults.standard.removeObject(forKey: key)
             }
         }
@@ -54,7 +56,12 @@ struct IzzyApp: App {
         let calendar = Calendar.current
         let phrases = Array(store.phrases.prefix(10))
         guard phrases.count == 10 else { return }
-        func date(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: now)! }
+        // The days before today are practiced at eight in the evening, so a store image taken earlier in the day
+        // announces the next review for an hour someone would pick.
+        func date(_ offset: Int) -> Date {
+            let day = calendar.date(byAdding: .day, value: offset, to: now)!
+            return offset < 0 ? calendar.date(bySettingHour: 20, minute: 0, second: 0, of: day)! : now
+        }
         for offset in -6...0 {
             let phrase = phrases[offset + 6]
             store.rateMemory(phrase, .good, now: date(offset))
@@ -96,6 +103,10 @@ struct IzzyApp: App {
                 .task { await purchases.start() }
                 .task { await referrals.loadProgram() }
                 .preferredColorScheme(preferredColorScheme)
+                #if DEBUG
+                // iOS draws the line of the home indicator in some of a UI test's captures and not in others.
+                .persistentSystemOverlays(ProcessInfo.processInfo.arguments.contains("--ui-tests") ? .hidden : .automatic)
+                #endif
         }
     }
 }
@@ -117,6 +128,10 @@ struct RootView: View {
     @State private var inviteFromLink = false
     @State private var proFromNotice = false
     @State private var tab = 0
+    /// The first daily goal is asked once Home has been seen, not in the same moment as a purchase screen closes.
+    @State private var asksDailyGoal = false
+    /// Tall enough for the first daily goal and its two buttons; larger text takes more, up to the full screen.
+    @ScaledMetric private var dailyGoalHeight = 390.0
     private var reminderInput: ReviewReminderInput {
         .init(preferences: store.data.reminderPreferences,
               reviews: store.data.memoryReviews ?? [:],
@@ -131,6 +146,8 @@ struct RootView: View {
                 mainTabs
             }
         }
+        // The introduction's purchase screen; each tab presents its own.
+        .presentsPro()
         .environment(\.appAccent, store.data.accentColor)
             .environment(\.phraseTypeface, store.data.typeface(fullAccess: purchases.hasFullAccess))
             .onOpenURL { url in
@@ -167,6 +184,12 @@ struct RootView: View {
         false
         #endif
     }
+    #if DEBUG
+    private static var showsPack: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        return !args.contains("--ui-tests") || args.contains("--pack-fixture")
+    }
+    #endif
     /// Tabs show only their icon. The tab button reads its name from the image, so the image carries it.
     private static func tabIcon(_ symbol: String, _ name: String.LocalizationValue) -> Image {
         let image = UIImage(systemName: symbol) ?? UIImage()
@@ -175,18 +198,26 @@ struct RootView: View {
     }
     private var mainTabs: some View {
         TabView(selection: $tab) {
-            NavigationStack { TodayView() }.safeAreaInset(edge: .bottom, spacing: 0) { ListeningMiniPlayer { listeningDetails = true } }.tint(Palette.ink).tabItem { Self.tabIcon("house.fill", "Home") }.tag(0)
-            NavigationStack { LibraryView() }.safeAreaInset(edge: .bottom, spacing: 0) { ListeningMiniPlayer { listeningDetails = true } }.tint(Palette.ink).tabItem { Self.tabIcon("rectangle.stack.fill", "Phrases") }.tag(1)
+            NavigationStack { TodayView() }.presentsPro().safeAreaInset(edge: .bottom, spacing: 0) { ListeningMiniPlayer { listeningDetails = true } }.tint(Palette.ink).tabItem { Self.tabIcon("house.fill", "Home") }.tag(0)
+            NavigationStack { LibraryView() }.presentsPro().safeAreaInset(edge: .bottom, spacing: 0) { ListeningMiniPlayer { listeningDetails = true } }.tint(Palette.ink).tabItem { Self.tabIcon("rectangle.stack.fill", "Phrases") }.tag(1)
             SettingsView(inTab: true).safeAreaInset(edge: .bottom, spacing: 0) { ListeningMiniPlayer { listeningDetails = true } }.tint(Palette.ink).tabItem { Self.tabIcon("gearshape.fill", "Settings") }.tag(2)
             #if DEBUG
-            // Prototype of today's learning as a pack to open and solve; see TodayPackView.
-            NavigationStack { TodayPackView() }.tint(Palette.ink).tabItem { Self.tabIcon("shippingbox.fill", "Pack") }.tag(3)
+            // Prototype of today's learning as a pack to open and solve; see TodayPackView. UI tests, and the store
+            // images they take, see the tabs that ship unless they ask for the pack.
+            if Self.showsPack {
+                NavigationStack { TodayPackView() }.presentsPro().tint(Palette.ink).tabItem { Self.tabIcon("shippingbox.fill", "Pack") }.tag(3)
+            }
             #endif
         }.tint(store.data.accentColor.color)
             .environment(\.appAccent, store.data.accentColor)
             .environment(\.phraseTypeface, store.data.typeface(fullAccess: purchases.hasFullAccess))
-            .sheet(isPresented: Binding(get: { store.data.needsDailyGoal }, set: { _ in })) {
+            .task {
+                try? await Task.sleep(for: .seconds(0.6))
+                asksDailyGoal = true
+            }
+            .sheet(isPresented: Binding(get: { asksDailyGoal && store.data.needsDailyGoal }, set: { _ in })) {
                 NavigationStack { DailyGoalView(isInitial: true) }.interactiveDismissDisabled()
+                    .presentationDetents([.height(dailyGoalHeight)])
             }
             .sheet(isPresented: $listeningDetails) { ListeningView() }
             .onChange(of: purchases.hasFullAccess) { _, _ in
@@ -222,6 +253,6 @@ struct RootView: View {
             .alert("Progress needs attention", isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
                 Button("Try saving again") { store.errorMessage = nil; store.persist() }
                 Button("Dismiss", role: .cancel) { store.errorMessage = nil }
-            } message: { Text(store.errorMessage ?? "") }
+            } message: { Text(LocalizedStringKey(store.errorMessage ?? "")) }
     }
 }

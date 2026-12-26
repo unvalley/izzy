@@ -26,9 +26,11 @@ final class LevelCheckTests: XCTestCase {
                 for question in check.questions {
                     XCTAssertEqual(Set(question.choices).count, 4, "four different meanings")
                     XCTAssertEqual(question.phrase.difficulty, question.level)
-                    let own = language == .japanese ? question.phrase.japanese
-                        : (question.phrase.lead(in: .easyEnglish) ?? question.phrase.easyEnglish)
+                    let own = question.phrase.lead(in: language) ?? question.phrase.explanation(in: language)
                     XCTAssertEqual(question.choices[question.answer], own)
+                    if language == .japanese {
+                        XCTAssertTrue(question.choices.allSatisfy { $0.hasSuffix("。") }, "punctuation gives no answer away")
+                    }
                 }
             }
         }

@@ -77,7 +77,7 @@ widget shows zero rather than hiding it — a streak that has ended is the thing
 
 ## Expression: what it shows
 
-The catalog is 1.7 MB and 1,370 entries, which has no place in an extension given a few tens of
+The catalog is 4.8 MB and 3,548 entries, which has no place in an extension given a few tens of
 megabytes to render in. So the app writes a `WidgetPhrasePool` of 24 expressions, each already
 resolved to the learner's explanation language and carrying their chosen phrase face; the extension
 never sees `Phrase`, `Catalog` or the language setting.

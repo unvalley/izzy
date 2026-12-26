@@ -4,6 +4,7 @@ import SwiftUI
 struct MemoryRatingControls: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.locale) private var locale
     let state: MemoryReview?
     let now: Date
     var compact = false
@@ -34,7 +35,8 @@ struct MemoryRatingControls: View {
                             Image(systemName: rating.symbol)
                                 .font(.body).frame(minHeight: 22).accessibilityHidden(true)
                             Text(LocalizedStringKey(rating.title)).font(.subheadline.weight(.medium))
-                            Text(MemoryScheduler.intervalLabel(until: next.due, now: now))
+                            Text(MemoryScheduler.intervalLabel(until: next.due, now: now, locale: locale))
+                                .accessibilityLabel(MemoryScheduler.intervalLabel(until: next.due, now: now, spoken: true, locale: locale))
                                 .font(.caption.monospacedDigit()).foregroundStyle(Palette.secondary)
                         }.frame(maxWidth: .infinity, minHeight: 44)
                             .padding(.horizontal, Spacing.xxs).padding(.vertical, Spacing.sm)

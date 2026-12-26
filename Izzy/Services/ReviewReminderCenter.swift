@@ -32,9 +32,11 @@ import UserNotifications
     private(set) var isRequestingPermission = false
     private(set) var nextReminder: Date?
     private(set) var errorMessage: String?
-    /// A new value for every notification tap. It is never cleared, so every screen that reacts to the
-    /// change sees it, whichever runs first.
+    /// A new value for every request to learn now: a tap on a reminder, or the way on from a new Pro ticket.
+    /// It is never cleared, so every screen that reacts to the change sees it, whichever runs first.
     private(set) var reviewRequest: UUID?
+    /// The card that request opens in Explore when the day's learning is already done.
+    private(set) var cardAfterDone: Phrase.ID?
     /// A new value for every tap on the trial-ending notice; Home opens Izzy Pro.
     private(set) var proRequest: UUID?
     @ObservationIgnored private let client: any ReviewNotificationClient
@@ -48,10 +50,17 @@ import UserNotifications
     }
 
     func installDelegate() {
-        let delegate = ReviewNotificationDelegate(openReview: { [weak self] in self?.reviewRequest = UUID() },
+        let delegate = ReviewNotificationDelegate(openReview: { [weak self] in self?.openLearning() },
                                                   openPro: { [weak self] in self?.proRequest = UUID() })
         self.delegate = delegate
         UNUserNotificationCenter.current().delegate = delegate
+    }
+
+    /// Closes whatever is open and shows Today's learning on Home. Someone who has just opened Pro with the day
+    /// done came to learn all the same, so the ticket names the card to start on.
+    func openLearning(orElse card: Phrase.ID? = nil) {
+        cardAfterDone = card
+        reviewRequest = UUID()
     }
 
     var isAuthorized: Bool { [.authorized, .provisional, .ephemeral].contains(authorization) }

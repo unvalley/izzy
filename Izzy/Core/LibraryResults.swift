@@ -29,6 +29,7 @@ struct LibraryResults {
         defer { os_signpost(.end, log: Self.log, name: "LibraryResults", signpostID: signpostID) }
 
         let kind = collection.kind
+        let search = PhraseSearch(query)
         let phrases = phrases.filter {
             (difficulty == nil || $0.difficulty == difficulty) &&
             (collection != .saved || saved.contains($0.id)) && kind.allows($0)
@@ -37,19 +38,20 @@ struct LibraryResults {
             // Verb families only cover phrasal verbs; idioms have no base verb.
             let phrases = phrases.filter { !$0.isIdiom }
             self.phrases = []
-            let matchingVerbs = Set(phrases.filter { $0.matches(query) }.map(\.baseVerb))
+            let matchingVerbs = Set(phrases.filter(search.matches).map(\.baseVerb))
             if matchingVerbs.isEmpty {
                 groups = []
             } else {
                 // A matching phrase exposes its whole verb family, including
                 // siblings that do not match the search (look into → look for).
-                groups = sort.ordered(VerbGroup.groups(for: phrases.filter {
+                groups = search.nearestFirst(sort.ordered(VerbGroup.groups(for: phrases.filter {
                     matchingVerbs.contains($0.baseVerb)
-                }), reviews: reviews)
+                }), reviews: reviews)) { $0.phrases.map(search.distance).min() ?? 2 }
             }
         } else {
             groups = []
-            self.phrases = sort.ordered(phrases.filter { $0.matches(query) }, reviews: reviews)
+            self.phrases = search.nearestFirst(sort.ordered(phrases.filter(search.matches), reviews: reviews),
+                                               distance: search.distance)
         }
     }
 }

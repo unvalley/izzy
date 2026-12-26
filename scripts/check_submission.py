@@ -38,7 +38,31 @@ assert privacy['NSPrivacyCollectedDataTypes']==[{
  'NSPrivacyCollectedDataTypePurposes': ['NSPrivacyCollectedDataTypePurposeAnalytics'],
  'NSPrivacyCollectedDataTypeTracking': False,
 }], 'Re-answer App Privacy in App Store Connect before changing what the app collects.'
-assert privacy['NSPrivacyAccessedAPITypes']==[], 'Re-audit required-reason API use before changing the manifest.'
+# The one required-reason API in the app: its own defaults (Analytics, ReferralCenter, @AppStorage). App Store
+# Connect does not accept an app that uses one without declaring it, so a search of the source backs this up.
+assert privacy['NSPrivacyAccessedAPITypes']==[{
+ 'NSPrivacyAccessedAPIType': 'NSPrivacyAccessedAPICategoryUserDefaults',
+ 'NSPrivacyAccessedAPITypeReasons': ['CA92.1'],
+}], 'Re-audit required-reason API use before changing the manifest.'
+source='\n'.join(p.read_text() for d in ['Izzy','IzzyWidget'] for p in sorted((root/d).rglob('*.swift')))
+undeclared=re.findall(r'systemUptime|mach_absolute_time|attributesOfItem|(?:creation|modification)Date\b|contentModificationDateKey|volumeAvailableCapacity\w*|systemFreeSize|activeInputModes|UserDefaults\(suiteName|\b(?:f|l)?stat\(|getattrlist',source)
+assert not undeclared, f'Required-reason API not declared in PrivacyInfo.xcprivacy: {sorted(set(undeclared))}'
+# The widget ships without a manifest of its own, so nothing it compiles, Core and the tokens included, may use defaults.
+widget=[*(root/'IzzyWidget').rglob('*.swift'),*(root/'Izzy/Core').rglob('*.swift'),root/'Izzy/Views/DesignTokens.swift']
+undeclared=[p.name for p in widget if re.search(r'\bUserDefaults\b|@AppStorage',p.read_text())]
+assert not undeclared, f'The widget would use UserDefaults without declaring it: {undeclared}'
+# A symbol newer than the deployment target compiles and then draws nothing on the oldest supported iOS. macOS
+# keeps the list of when each one arrived.
+symbols=Path('/System/Library/CoreServices/CoreGlyphs.bundle/Contents/Resources/name_availability.plist')
+if symbols.exists():
+ listed=plistlib.loads(symbols.read_bytes())
+ oldest=tuple(int(n) for n in re.search(r'iOS:\s*[\'"]?([\d.]+)',project).group(1).split('.'))
+ late=[]
+ for name in sorted(set(re.findall(r'\b(?:systemName|systemImage|symbol):[^\n]*',source))):
+  for symbol in re.findall(r'"([a-z0-9.]+)"',name):
+   arrived=listed['year_to_release'].get(str(listed['symbols'].get(symbol)),{}).get('iOS')
+   if arrived and tuple(int(n) for n in arrived.split('.'))>oldest: late.append(f'{symbol} (iOS {arrived})')
+ assert not late, f'SF Symbols missing on the oldest supported iOS: {sorted(set(late))}'
 # Recording and the microphone permission were removed in build 21 (05d1d21); validate_archive.py
 # asserts the purpose string never ships, so nothing here may require one.
 purpose=json.loads((root/'Izzy/Resources/InfoPlist.xcstrings').read_text())

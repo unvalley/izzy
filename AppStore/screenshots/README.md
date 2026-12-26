@@ -7,10 +7,10 @@ matching device and App Store localization, in key order.
 
 | Key | Line | Capture |
 | --- | --- | --- |
-| `01-home` | 句動詞とイディオムに特化 / Built for phrasal verbs and idioms | Home |
-| `02-examples` | 例文とコアイメージで使える英語に / Examples and core images, for real use | the *bring up* page: its meaning, verb family and core image, then its examples |
+| `01-home` | 句動詞とイディオムに特化 / Just phrasal verbs and idioms | Home |
+| `02-examples` | 例文とコアイメージで使える英語に / Examples. Core images. English you can use. | the *bring up* page: its meaning, verb family and core image, then its examples |
 | `03-review` | 忘却曲線に従った復習ストラテジー / Reviews timed to the forgetting curve | Stats, on sample learning history |
-| `04-expressions` | 英単語を超えた表現力を手に入れよう / Go beyond single words | the idioms list, as a free learner sees it |
+| `04-expressions` | 英単語を超えた表現力を手に入れよう / Say more than single words can | the idioms list, as a free learner sees it |
 
 Every capture in the set shows free content, so no image features an Izzy Pro item
 without saying so (App Review Guideline 2.3.2). Stats uses sample learning history,
@@ -33,13 +33,22 @@ records the capture test result, containing run result and original hashes;
 `copy.json` holds the frames: each one's key, its line, and which capture it uses.
 
 Both simulators run with an overridden status bar — 9:41, full signal, full
-battery — set with `xcrun simctl status_bar <udid> override` before the run, so
-the clock does not date the listing. It changes nothing inside the app; iPadOS
-still draws its own date beside the time.
+battery — set before the run, so the clock does not date the listing. It changes
+nothing inside the app; iPadOS still draws its own date beside the time:
 
-Verified capture tests, recaptured on 23 September 2026, after the tab bar
-became icons only with a gear for Settings and the phrase rows began showing an
-example:
+```sh
+xcrun simctl status_bar <udid> override --time 9:41 --dataNetwork wifi --wifiMode active \
+  --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
+```
+
+The iPad runs apps in full screen (`SBChamoisWindowingEnabled` and
+`SBMedusaMultitaskingEnabled` off in `com.apple.springboard`, then a restart), so no
+window handle sits in the corner of its captures. A Debug build shows the Pack
+prototype as a fourth tab; UI tests see the three tabs that ship, and hide the home
+indicator, which iOS would draw in some captures and not in others.
+
+Verified capture tests, recaptured on 26 December 2026, with 3,548 expressions, the
+pronunciation under each one, and Stats opening whole on an iPad:
 
 - `.build/shots/Brand.xcresult`: 16 iPhone captures, passed.
 - `.build/shots/Pad.xcresult`: 16 iPad captures, passed.
@@ -62,7 +71,7 @@ node scripts/check_store_artwork.mjs
 The scripts require the exact capture test to pass and reject incomplete captures
 and changed source images; `check_store_artwork.mjs` also rejects any capture taken
 against a different catalog than the one in the repository. The output was checked
-against the current 3,020-expression catalog. These images are prepared locally and
+against the current 3,548-expression catalog. These images are prepared locally and
 have not been uploaded to App Store Connect. Native price-bearing IAP review
 screenshots are prepared separately in [review-assets](../review-assets/README.md).
 Consumer images are not transaction evidence.
